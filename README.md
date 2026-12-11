@@ -17,9 +17,11 @@ O avanço é lançado pela equipe na planilha `APP_3D/controle_avanco.xlsx`. O a
 
 Dê duplo clique em **`iniciar_pipetrack.bat`**. O script:
 
-1. encerra um servidor antigo que esteja usando a porta 5000;
-2. cria o ambiente `.venv` e instala as dependências, se faltarem;
-3. inicia o servidor e abre o navegador em <http://127.0.0.1:5000>.
+0. sincroniza com o GitHub: envia o avanço lançado neste computador e puxa a última versão (veja a seção 1a);
+1. cria o ambiente `.venv` e instala as dependências, se faltarem;
+2. encerra um servidor antigo que esteja usando a porta 5000;
+3. inicia o servidor e abre o navegador em <http://127.0.0.1:5000>;
+4. ao encerrar com **CTRL+C** (responda **N** à pergunta do Windows), envia o avanço lançado ao GitHub.
 
 Para iniciar manualmente:
 
@@ -30,6 +32,37 @@ Para iniciar manualmente:
 ```
 
 As dependências (`requirements.txt`) são Flask, openpyxl, pypdfium2, Pillow e reportlab. Na rede corporativa, instale com `pip install --use-feature=truststore -r requirements.txt`.
+
+---
+
+## 1a. Usar em casa e na empresa (GitHub)
+
+Repositório: <https://github.com/matheusellercruz-a11y/app_3D> (**público**: tudo que vai para lá fica visível).
+
+**Sincronização automática** (`tools/sincronizar.ps1`, chamada pelo `iniciar_pipetrack.bat`):
+
+- **Ao abrir o app**, o avanço lançado neste computador é enviado. Depois a última versão é puxada: melhorias de código e o avanço lançado no outro computador.
+- Antes de atualizar, uma cópia da planilha local vai para `uploads\backup\controle_avanco_antes_atualizar_*.xlsx`.
+- **Ao fechar com CTRL+C**, o avanço é enviado. Se fechar a janela no **X**, o envio acontece na próxima abertura.
+- **Sem internet ou sem Git**, o app abre com a versão local.
+- **Com a planilha aberta no Excel**, a sincronização é pulada. Feche o Excel antes de abrir o app.
+- **Regra: lance avanço em um computador por vez.** Se houver lançamento nos dois antes de sincronizar, fica a planilha do GitHub e a do computador vai para o backup acima. A janela avisa em vermelho.
+
+**Versões e volta para a anterior**
+
+- A cada melhoria, o código é enviado ao GitHub com uma tag `versao-AAAAMMDD-HHMM`. A lista fica em *Tags* no GitHub, e cada tag tem um link para baixar o .zip.
+- **`voltar_versao.bat`** mostra as versões, pergunta qual usar (Enter = a anterior) e pede confirmação.
+  - Só o código volta. A planilha de avanço e os arquivos de inicialização (`iniciar_pipetrack.bat`, `tools\`) ficam como estão.
+  - A versão de antes fica guardada na tag `backup-AAAAMMDD-HHMM`, e dá para voltar a ela pelo mesmo `voltar_versao.bat`.
+
+**Preparar outro computador (uma vez)**
+
+1. Instale o **Python 3.10+** (python.org, marcando *Add python.exe to PATH*) e o **Git for Windows** (git-scm.com).
+2. Baixe o projeto. No *Prompt de Comando*, dentro da pasta onde quer guardar:
+   `git clone https://github.com/matheusellercruz-a11y/app_3D.git "APP 3D"`
+3. Dê duplo clique em `APP 3D\iniciar_pipetrack.bat`. No primeiro envio, o navegador pede login no GitHub. O login fica salvo no Windows.
+
+Os modelos 3D já vêm prontos do GitHub. Em um computador sem AutoCAD o painel 3D funciona normalmente; só não é possível gerar o modelo de um DWG novo.
 
 ---
 
