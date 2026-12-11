@@ -1,0 +1,670 @@
+"""
+Planilha de controle do avanço: APP_3D/controle_avanco.xlsx
+
+Abas:
+    Projetos     dados transcritos dos desenhos (com a fonte de cada um)
+    Desmontagem  itens do plano de corte: Corte 1, Corte 2 e retirada do trecho; 1 % por item
+    Montagem     tubulação do projeto (DWG), com o % de cada etapa da especificação
+    Etapas       pesos das etapas da montagem (especificação: 20/40/20/10/5/5)
+    Parametros   data de corte (vazia = hoje)
+    LEIA-ME      instruções
+
+Cálculos:
+    desmontagem do item  = % lançado
+    montagem do item     = Σ(etapa × peso) / Σ pesos
+    avanço do projeto    = média simples dos itens da fase (os desenhos não definem pesos entre itens)
+    avanço da fase       = média simples dos projetos com itens lançados na planilha
+    planejado            = linear entre Início Previsto e Data Prevista, na data de corte
+                           (sem as duas datas o planejado não é calculado)
+    atrasado             = Data Prevista anterior à data de corte e avanço < 100 %
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from datetime import date, datetime
+from pathlib import Path
+
+from . import config as C
+from .projetos import norm
+
+log = logging.getLogger("pipetrack.controle")
+
+
+class PlanilhaInvalida(Exception):
+    """Planilha de controle com estrutura inválida (mensagem amigável)."""
+
+
+# =============================================================================
+# Transcrição dos desenhos (semente da planilha; depois disso, vale o que está na planilha)
+# Lida em 11/12/2026 dos PDFs das pastas PJ-USIMINAS-UMSA-0054/0055/0056.
+# =============================================================================
+SEMENTE = [
+    {
+        "projeto": "PJ-USIMINAS-UMSA-0054",
+        "titulo": "SISTEMA DE GÁS E COMBUSTÍVEL / LDG 05 - CALDEIRA 140 - DN 1200",
+        "referencia": "ZU-8300-M-0001131",
+        "titulo_referencia": "SISTEMA DE GÁS E COMBUSTÍVEL / SISTEMA DE TUBULAÇÃO EM GERAL / LDG GERAL / "
+                             "REDE LDG 05 CALDEIRA 140 DN 1200 SAL-15 / ISOMÉTRICO 1/2",
+        "diametro": 1200,
+        "peso": "PESO APROXIMADO TUBULAÇÃO VELHA: TRECHO 1: 1870KG",
+        "fonte": "PJ-USIMINAS-UMSA-0054: carimbo, folha 01/02 (nota 2 - desenho de referência) e folha 02/02 "
+                 "(plano de corte). ZU-8300-M-0001131: carimbo.",
+    },
+    {
+        "projeto": "PJ-USIMINAS-UMSA-0055",
+        "titulo": "SISTEMA DE GÁS E COMBUSTÍVEL / REDE SAÍDA BOOSTER LDG - DN 1200",
+        "referencia": "ZU-8300-M-0001179",
+        "titulo_referencia": "SISTEMA DE GÁS E COMBUSTÍVEL / SISTEMA DE TUBULAÇÃO EM GERAL / LDG GERAL / "
+                             "REDE LDG SAÍDA BOOSTER LDG - DN 1200 / ISOMÉTRICO",
+        "diametro": 1200,
+        "peso": "PESO APROXIMADO TUBULAÇÃO VELHA: TRECHO 1: 2685KG",
+        "fonte": "PJ-USIMINAS-UMSA-0055: carimbo, folha 01/02 (nota 2 - desenho de referência) e folha 02/02 "
+                 "(plano de corte). ZU-8300-M-0001179: carimbo.",
+    },
+    {
+        "projeto": "PJ-USIMINAS-UMSA-0056",
+        "titulo": "SISTEMA DE GÁS E COMBUSTÍVEL / U-309 - BOOSTER FAN DE O.G",
+        "referencia": "ZU-8300-M-0001179",
+        "titulo_referencia": "SISTEMA DE GÁS E COMBUSTÍVEL / SISTEMA DE TUBULAÇÃO EM GERAL / LDG GERAL / "
+                             "REDE LDG SAÍDA BOOSTER LDG - DN 1200 / ISOMÉTRICO",
+        "diametro": 800,
+        "peso": "PESO APROXIMADO: 375KG",
+        "fonte": "PJ-USIMINAS-UMSA-0056: carimbo e folha XX (plano de corte). Esta folha não cita desenho de "
+                 "referência: foi usado o arquivo da pasta DESENHO DE REFERÊNCIA (ZU-8300-M-0001179, carimbo).",
+    },
+]
+
+# =============================================================================
+# Trechos da montagem: marcados pelo usuário sobre o modelo 3D (11/12/2026), entre as linhas de
+# corte, e associados às peças (sólidos) do DWG cujos limites coincidem com essas linhas.
+# Peças identificadas pelo handle do sólido no DWG.
+# =============================================================================
+TRECHO_FONTE = "Trecho marcado pelo usuário sobre o modelo 3D em 11/12/2026 (peças do DWG entre as linhas de corte)"
+SEMENTE_TRECHOS = [
+    {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 1 - curva", "pecas": "3A884"},
+    {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 2 - reto", "pecas": "1CA56"},
+    {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 3 - curva", "pecas": "2CFFD, 2CFE8, 2D001"},
+    {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 1 - curva", "pecas": "1773F, 17733, 17736"},
+    {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 2 - reto", "pecas": "17743"},
+    {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 3 - curva", "pecas": "1DADF, 1DADC, 1DAE7"},
+]
+# Atividades de cada trecho (pedido do usuário). Sem pesos informados: pesos iguais (editáveis na aba).
+DEFAULT_ATIVIDADES = [("Posicionamento", 1.0), ("Ajuste", 1.0), ("Solda", 1.0)]
+TRECHO_COLS_BASE = [("projeto", "Projeto"), ("trecho", "Trecho"), ("pecas", "Peças do DWG (handle)"),
+                    ("fonte", "Fonte")]
+
+PROJ_COLS = [("projeto", "Projeto"), ("titulo", "Título no carimbo do projeto"),
+             ("referencia", "Desenho de referência"),
+             ("titulo_referencia", "Título no carimbo do desenho de referência"),
+             ("diametro", "Diâmetro da tubulação (mm)"), ("peso", "Peso informado no plano de corte"),
+             ("fonte", "Fonte")]
+DATE_COLS = [("ini_prev", "Início Previsto"), ("fim_prev", "Data Prevista"),
+             ("ini_real", "Início Real"), ("fim_real", "Data Realizada")]
+DESM_COLS = ([("projeto", "Projeto"), ("item", "Item"), ("fonte", "Fonte no desenho"),
+              ("avanco", "Avanço (%)")] + DATE_COLS + [("observacao", "Observação")])
+
+
+def mont_cols(stages):
+    return ([("projeto", "Projeto"), ("item", "Item"), ("fonte", "Fonte no desenho")]
+            + [(f"etapa:{i}", f"{label} (%)") for i, (label, _w) in enumerate(stages)]
+            + DATE_COLS + [("observacao", "Observação")])
+
+
+def trecho_cols(atividades):
+    return (TRECHO_COLS_BASE + [(f"etapa:{i}", f"{label} (%)") for i, (label, _w) in enumerate(atividades)]
+            + DATE_COLS + [("observacao", "Observação")])
+
+
+HIST_COLS = [("quando", "Data/hora"), ("projeto", "Projeto"), ("trecho", "Trecho"), ("atividade", "Atividade"),
+             ("de", "De (%)"), ("para", "Para (%)"), ("origem", "Origem")]
+
+
+DEFAULT_STAGES = [(label, w) for _k, label, w in C.STAGES]
+
+
+# =============================================================================
+# Criação da planilha
+# =============================================================================
+def _write_sheet(ws, cols, rows, widths, inputs=()):
+    """Escreve cabeçalho + linhas com o estilo da planilha de controle (células verdes = preenchimento)."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    head_fill = PatternFill("solid", fgColor="1B1B1B")
+    input_fill = PatternFill("solid", fgColor="F3F8EC")
+    input_head = PatternFill("solid", fgColor="4E7F14")
+    thin = Side(style="thin", color="D5D9DE")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ws.append([label for _k, label in cols])
+    for r in rows:
+        ws.append([r.get(k) for k, _l in cols])
+    for j, c in enumerate(ws[1], start=1):
+        c.fill = input_head if cols[j - 1][0] in inputs or cols[j - 1][0].startswith("etapa:") else head_fill
+        c.font = Font(bold=True, color="FFFFFF")
+        c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+    ws.row_dimensions[1].height = 34
+    for j, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(j)].width = w
+    for row in ws.iter_rows(min_row=2, max_row=max(ws.max_row, 2)):
+        for j, c in enumerate(row, start=1):
+            key = cols[j - 1][0]
+            c.border = border
+            c.alignment = Alignment(vertical="center", wrap_text=True)
+            if key in inputs or key.startswith("etapa:"):
+                c.fill = input_fill
+            if key in dict(DATE_COLS):
+                c.number_format = "DD/MM/YYYY"
+    ws.freeze_panes = "C2"
+
+
+def _pct_validation(ws, cols):
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="100",
+                        showErrorMessage=True, errorTitle="Percentual inválido",
+                        error="Informe o avanço entre 0 e 100.")
+    ws.add_data_validation(dv)
+    for j, (k, _l) in enumerate(cols, start=1):
+        if k == "avanco" or k.startswith("etapa:"):
+            col = get_column_letter(j)
+            dv.add(f"{col}2:{col}200")
+
+
+def _add_trecho_sheets(wb) -> None:
+    """Abas Trechos, Atividades e Historico (montagem por trecho)."""
+    dates_inputs = {k for k, _l in DATE_COLS} | {"observacao"}
+    tcols = trecho_cols(DEFAULT_ATIVIDADES)
+    rows = [{**t, "fonte": TRECHO_FONTE, **{f"etapa:{i}": 0 for i in range(len(DEFAULT_ATIVIDADES))}}
+            for t in SEMENTE_TRECHOS]
+    pos = wb.sheetnames.index("Montagem") + 1 if "Montagem" in wb.sheetnames else len(wb.sheetnames)
+    ws = wb.create_sheet("Trechos", pos)
+    _write_sheet(ws, tcols, rows, [24, 20, 26, 40] + [14] * len(DEFAULT_ATIVIDADES) + [13, 13, 13, 13, 40],
+           inputs=dates_inputs | {"pecas"})
+    _pct_validation(ws, tcols)
+    ws = wb.create_sheet("Atividades", pos + 1)
+    _write_sheet(ws, [("atividade", "Atividade do trecho"), ("peso", "Peso relativo")],
+           [{"atividade": l, "peso": w} for l, w in DEFAULT_ATIVIDADES], [28, 14], inputs={"peso"})
+    ws = wb.create_sheet("Historico")
+    _write_sheet(ws, HIST_COLS, [], [18, 24, 22, 18, 10, 10, 14])
+    ws.delete_rows(2)                       # sem linha vazia: o histórico começa na linha 2
+
+
+def create_template(path: Path) -> Path:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    sheet, pct_validation = _write_sheet, _pct_validation
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Projetos"
+    sheet(ws, PROJ_COLS, SEMENTE, [24, 46, 20, 60, 14, 44, 70])
+
+    desm_rows, mont_rows = [], []
+    with_trechos = {t["projeto"] for t in SEMENTE_TRECHOS}
+    for p in SEMENTE:
+        for item in ("Corte 1", "Corte 2"):
+            desm_rows.append({"projeto": p["projeto"], "item": item, "fonte": f"Plano de corte: {item.upper()}",
+                              "avanco": 0})
+        desm_rows.append({"projeto": p["projeto"], "item": "Retirada do trecho",
+                          "fonte": f"Plano de corte: {p['peso']}", "avanco": 0})
+        if p["projeto"] in with_trechos:          # montagem acompanhada pelos trechos (aba Trechos)
+            continue
+        mont_rows.append({"projeto": p["projeto"], "item": f"Tubulação DN {p['diametro']}",
+                          "fonte": f"Plano de corte: DIÂMETRO DA TUBULAÇÃO: {p['diametro']}MM",
+                          **{f"etapa:{i}": 0 for i in range(len(DEFAULT_STAGES))}})
+    dates_inputs = {k for k, _l in DATE_COLS} | {"observacao"}
+    ws = wb.create_sheet("Desmontagem")
+    sheet(ws, DESM_COLS, desm_rows, [24, 20, 52, 12, 13, 13, 13, 13, 40], inputs={"avanco"} | dates_inputs)
+    pct_validation(ws, DESM_COLS)
+    mcols = mont_cols(DEFAULT_STAGES)
+    ws = wb.create_sheet("Montagem")
+    sheet(ws, mcols, mont_rows, [24, 20, 44] + [12] * len(DEFAULT_STAGES) + [13, 13, 13, 13, 40],
+          inputs=dates_inputs)
+    pct_validation(ws, mcols)
+    _add_trecho_sheets(wb)
+
+    ws = wb.create_sheet("Etapas")
+    sheet(ws, [("etapa", "Etapa da montagem"), ("peso", "Peso (%)")],
+          [{"etapa": l, "peso": w} for l, w in DEFAULT_STAGES], [28, 12], inputs={"peso"})
+    ws = wb.create_sheet("Parametros")
+    sheet(ws, [("param", "Parâmetro"), ("valor", "Valor")], [{"param": "Data de corte", "valor": None}],
+          [24, 18], inputs={"valor"})
+    ws["B2"].number_format = "DD/MM/YYYY"
+
+    ws = wb.create_sheet("LEIA-ME")
+    for line in [
+        "CONTROLE DE DESMONTAGEM E MONTAGEM — PipeTrack 4D",
+        "",
+        "Origem dos dados: somente os desenhos das pastas PJ-USIMINAS-UMSA-XXXX (aba Projetos, coluna Fonte).",
+        "• Desmontagem: lance o avanço (0 a 100) de Corte 1, Corte 2 e Retirada do trecho (plano de corte de cada projeto).",
+        "• Montagem por trecho (aba Trechos): % de Posicionamento, Ajuste e Solda de cada trecho; avanço do trecho =",
+        "  média ponderada pelos pesos da aba Atividades. Também pode ser lançado no painel (cada alteração vai para a aba Historico).",
+        "• Montagem sem trechos (aba Montagem): % de cada etapa; avanço = média ponderada pelos pesos da aba Etapas.",
+        "• Avanço do projeto em cada fase = média simples dos itens (os desenhos não definem pesos entre itens).",
+        "• Início Previsto e Data Prevista habilitam o planejado e o desvio; Data Prevista vencida com avanço < 100% = atrasado.",
+        "• Data de corte (aba Parametros): vazia = data de hoje.",
+        "• Células verdes são de preenchimento. Salve a planilha: o painel atualiza sozinho em até 15 s.",
+        "• Novo projeto: crie a pasta PJ-USIMINAS-UMSA-XXXX com o DWG, o PDF plotado e a subpasta DESENHO DE REFERÊNCIA,",
+        "  e acrescente as linhas dele nas abas Projetos, Desmontagem e Montagem.",
+    ]:
+        ws.append([line])
+    ws.column_dimensions["A"].width = 130
+    ws["A1"].font = Font(bold=True, size=13)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    log.info("Planilha de controle criada: %s", path)
+    return path
+
+
+# =============================================================================
+# Leitura
+# =============================================================================
+def _txt(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, (datetime, date)):
+        return v.strftime("%d/%m/%Y")
+    return str(v).strip()
+
+
+def _pct(cell) -> float | None:
+    v = cell.value
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, (int, float)):
+        x = float(v) * (100 if "%" in (cell.number_format or "") else 1)
+    else:
+        m = re.search(r"-?\d+(?:[.,]\d+)?", str(v))
+        if not m:
+            raise ValueError(f"valor '{v}' não é um percentual")
+        x = float(m.group().replace(",", "."))
+    return max(0.0, min(100.0, x))
+
+
+def _date(v) -> date | None:
+    if v is None or v == "":
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v).strip()
+    for fmt in ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    raise ValueError(f"data '{s}' inválida (use DD/MM/AAAA)")
+
+
+def _iso(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def _rows(ws) -> tuple[dict[str, int], list[tuple]]:
+    header = [norm(c.value) for c in ws[1]]
+    idx = {h: i for i, h in enumerate(header) if h}
+    rows = [r for r in ws.iter_rows(min_row=2) if any(c.value not in (None, "") for c in r)]
+    return idx, rows
+
+
+def _col(idx, *names):
+    for n in names:
+        if norm(n) in idx:
+            return idx[norm(n)]
+    return None
+
+
+def _sheet(wb, name):
+    return next((wb[s] for s in wb.sheetnames if norm(s) == norm(name)), None)
+
+
+def _plan(ini: date | None, fim: date | None, cut: date) -> float | None:
+    if not ini or not fim:
+        return None
+    total = (fim - ini).days + 1
+    done = (cut - ini).days + 1
+    return round(max(0.0, min(1.0, done / max(total, 1))) * 100, 1)
+
+
+def _status(av):
+    k = C.status_key(av)
+    return {"status": k, "status_rotulo": C.STATUS_LABEL[k], "cor": C.STATUS_COLOR[k]}
+
+
+def _mean(vals):
+    vals = [v for v in vals if v is not None]
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def _read_items(ws, fase: str, stages, cut: date, warnings: list[str]) -> list[dict]:
+    idx, rows = _rows(ws)
+    c_proj, c_item = _col(idx, "Projeto"), _col(idx, "Item")
+    if c_proj is None or c_item is None:
+        raise PlanilhaInvalida(f"aba {ws.title}: faltam as colunas 'Projeto' e 'Item'.")
+    c_fonte = _col(idx, "Fonte no desenho", "Fonte")
+    c_obs = _col(idx, "Observação", "Observacao")
+    c_dates = {k: _col(idx, label) for k, label in DATE_COLS}
+    if fase == "desmontagem":
+        c_av = _col(idx, "Avanço (%)", "Avanço", "Avanco")
+        if c_av is None:
+            raise PlanilhaInvalida("aba Desmontagem: falta a coluna 'Avanço (%)'.")
+    else:
+        c_st = [_col(idx, f"{label} (%)", label) for label, _w in stages]
+        for (label, _w), c in zip(stages, c_st):
+            if c is None:
+                warnings.append(f"Aba Montagem: coluna da etapa '{label}' não encontrada (considerada 0%).")
+    items = []
+    for n, r in enumerate(rows, start=2):
+        proj, item = _txt(r[c_proj].value).upper(), _txt(r[c_item].value)
+        if not proj or not item:
+            continue
+        where = f"aba {ws.title}, linha {n}"
+        try:
+            dates = {k: _date(r[c].value) if c is not None else None for k, c in c_dates.items()}
+            if fase == "desmontagem":
+                v = _pct(r[c_av])
+                av, etapas, lancado = (v or 0.0), [], v is not None
+            else:
+                vals = [(_pct(r[c]) if c is not None else None) for c in c_st]
+                ws_ = sum(w for _l, w in stages)
+                av = sum((v or 0.0) * w for v, (_l, w) in zip(vals, stages)) / ws_ if ws_ else 0.0
+                etapas = [None if v is None else round(v, 1) for v in vals]
+                lancado = any(v is not None for v in vals)
+        except ValueError as exc:
+            raise PlanilhaInvalida(f"{where}: {exc}") from exc
+        items.append(_item(proj, item, _txt(r[c_fonte].value) if c_fonte is not None else "", av, lancado,
+                           etapas, stages if fase != "desmontagem" else [], dates, cut,
+                           _txt(r[c_obs].value) if c_obs is not None else "", n,
+                           "corte" if fase == "desmontagem" else "etapas"))
+    return items
+
+
+def _item(proj, item, fonte, av, lancado, etapas, pesos, dates, cut, obs, linha, tipo, **extra) -> dict:
+    av = round(av, 1)
+    plan = _plan(dates["ini_prev"], dates["fim_prev"], cut)
+    return {
+        "projeto": proj, "item": item, "fonte": fonte, "tipo": tipo,
+        "avanco": av, "lancado": lancado, "etapas": etapas,
+        "atividades": [{"nome": l, "peso": w, "valor": v} for (l, w), v in zip(pesos, etapas)],
+        "planejado": plan, "desvio": round(av - plan, 1) if plan is not None else None,
+        "atrasado": bool(dates["fim_prev"] and dates["fim_prev"] < cut and av < 100),
+        **{k: _iso(d) for k, d in dates.items()}, "observacao": obs, "linha": linha, **extra, **_status(av),
+    }
+
+
+def _read_trechos(ws, atividades, cut: date, warnings: list[str]) -> list[dict]:
+    """Aba Trechos: avanço de cada trecho = média ponderada das atividades (aba Atividades)."""
+    idx, rows = _rows(ws)
+    c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
+    if c_proj is None or c_tr is None:
+        raise PlanilhaInvalida("aba Trechos: faltam as colunas 'Projeto' e 'Trecho'.")
+    c_pecas = _col(idx, "Peças do DWG (handle)", "Peças do DWG", "Pecas")
+    c_fonte, c_obs = _col(idx, "Fonte"), _col(idx, "Observação", "Observacao")
+    c_dates = {k: _col(idx, label) for k, label in DATE_COLS}
+    c_at = [_col(idx, f"{label} (%)", label) for label, _w in atividades]
+    for (label, _w), c in zip(atividades, c_at):
+        if c is None:
+            warnings.append(f"Aba Trechos: coluna da atividade '{label}' não encontrada (considerada 0%).")
+    total_w = sum(w for _l, w in atividades)
+    items = []
+    for n, r in enumerate(rows, start=2):
+        proj, nome = _txt(r[c_proj].value).upper(), _txt(r[c_tr].value)
+        if not proj or not nome:
+            continue
+        try:
+            dates = {k: _date(r[c].value) if c is not None else None for k, c in c_dates.items()}
+            vals = [(_pct(r[c]) if c is not None else None) for c in c_at]
+        except ValueError as exc:
+            raise PlanilhaInvalida(f"aba Trechos, linha {n}: {exc}") from exc
+        av = sum((v or 0.0) * w for v, (_l, w) in zip(vals, atividades)) / total_w if total_w else 0.0
+        pecas = [p.strip().upper() for p in re.split(r"[,;\s]+", _txt(r[c_pecas].value) if c_pecas is not None else "")
+                 if p.strip()]
+        items.append(_item(proj, nome, _txt(r[c_fonte].value) if c_fonte is not None else "", av,
+                           any(v is not None for v in vals), [None if v is None else round(v, 1) for v in vals],
+                           atividades, dates, cut, _txt(r[c_obs].value) if c_obs is not None else "", n,
+                           "trecho", pecas=pecas))
+    return items
+
+
+def _read_weights(wb, sheet, names, default):
+    ws = _sheet(wb, sheet)
+    if ws is None:
+        return list(default)
+    idx, rows = _rows(ws)
+    ce, cp = _col(idx, *names), _col(idx, "Peso (%)", "Peso relativo", "Peso")
+    found = []
+    if ce is not None and cp is not None:
+        for r in rows:
+            label = _txt(r[ce].value)
+            try:
+                w = _pct(r[cp])
+            except ValueError:
+                w = None
+            if label and w and w > 0:
+                found.append((label, w))
+    return found or list(default)
+
+
+def summarize(items: list[dict]) -> dict:
+    av = _mean([i["avanco"] for i in items])
+    plans = [i["planejado"] for i in items]
+    plan = _mean(plans) if items and all(p is not None for p in plans) else None
+    return {"avanco": av, "planejado": plan,
+            "desvio": round(av - plan, 1) if (av is not None and plan is not None) else None,
+            "itens": len(items), "concluidos": sum(1 for i in items if i["avanco"] >= 100),
+            "atrasados": sum(1 for i in items if i["atrasado"]), **_status(av)}
+
+
+def load(path: Path) -> dict:
+    """Lê a planilha de controle e devolve itens e resumos por fase e por projeto."""
+    from openpyxl import load_workbook
+    path = Path(path)
+    try:
+        wb = load_workbook(path, data_only=True, read_only=False)
+    except Exception as exc:
+        raise PlanilhaInvalida(f"não foi possível abrir {path.name}: {exc}") from exc
+    warnings: list[str] = []
+
+    cut, cut_src = date.today(), "data de hoje"
+    ws = _sheet(wb, "Parametros")
+    if ws is not None:
+        for r in ws.iter_rows(min_row=1):
+            if len(r) >= 2 and norm(r[0].value) == "datadecorte" and r[1].value not in (None, ""):
+                try:
+                    cut, cut_src = _date(r[1].value), "informada na planilha"
+                except ValueError as exc:
+                    raise PlanilhaInvalida(f"aba Parametros: {exc}") from exc
+
+    stages = _read_weights(wb, "Etapas", ("Etapa da montagem", "Etapa"), DEFAULT_STAGES)
+    atividades = _read_weights(wb, "Atividades", ("Atividade do trecho", "Atividade"), DEFAULT_ATIVIDADES)
+
+    projetos = {}
+    ws = _sheet(wb, "Projetos")
+    if ws is not None:
+        idx, rows = _rows(ws)
+        cols = {k: _col(idx, label) for k, label in PROJ_COLS}
+        for r in rows:
+            rec = {k: (_txt(r[c].value) if c is not None else "") for k, c in cols.items()}
+            if rec["projeto"]:
+                rec["projeto"] = rec["projeto"].upper()
+                projetos[rec["projeto"]] = rec
+
+    fases = {}
+    for fase, label, _origem in C.PHASES:
+        ws = _sheet(wb, label)
+        if ws is None:
+            warnings.append(f"Aba {label} não encontrada na planilha.")
+            fases[fase] = []
+            continue
+        fases[fase] = _read_items(ws, fase, stages, cut, warnings)
+
+    # montagem por trecho: onde houver trechos, eles são os itens da montagem do projeto
+    trechos = []
+    ws = _sheet(wb, "Trechos")
+    if ws is not None:
+        trechos = _read_trechos(ws, atividades, cut, warnings)
+    com_trechos = {t["projeto"] for t in trechos}
+    for code in sorted(com_trechos):
+        if any(i["projeto"] == code for i in fases["montagem"]):
+            warnings.append(f"{code}: a montagem é acompanhada pela aba Trechos; as linhas da aba Montagem "
+                            "deste projeto não entram no avanço.")
+    fases["montagem"] = [i for i in fases["montagem"] if i["projeto"] not in com_trechos] + trechos
+    if not any(fases.values()):
+        raise PlanilhaInvalida("nenhum item nas abas Desmontagem e Montagem.")
+
+    st = path.stat()
+    return {"arquivo": path.name, "modificado_em": datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
+            "versao": int(st.st_mtime), "data_corte": cut.isoformat(), "data_corte_origem": cut_src,
+            "etapas_montagem": [{"nome": l, "peso": w} for l, w in stages],
+            "atividades_trecho": [{"nome": l, "peso": w} for l, w in atividades],
+            "projetos": projetos, "itens": fases, "avisos": warnings}
+
+
+# =============================================================================
+# Gravação pelo painel (avanço dos trechos) e migração da planilha
+# =============================================================================
+_write_lock = threading.Lock()
+
+
+class PlanilhaOcupada(Exception):
+    """A planilha está aberta no Excel (arquivo bloqueado)."""
+
+
+def _save_atomic(wb, path: Path) -> None:
+    tmp = path.with_name(f"~{path.stem}_gravando.xlsx")
+    wb.save(tmp)
+    try:
+        tmp.replace(path)
+    except PermissionError as exc:
+        tmp.unlink(missing_ok=True)
+        raise PlanilhaOcupada("a planilha está aberta no Excel; feche-a para salvar pelo painel") from exc
+
+
+def save_trechos(path: Path, code: str, updates: list[dict], origem: str = "painel") -> int:
+    """Grava o % das atividades dos trechos de um projeto.
+
+    updates: [{"linha": n, "trecho": nome, "valores": {"Posicionamento": 50, ...}}]
+    A linha é conferida pelo projeto e pelo nome do trecho (evita gravar em linha errada se a planilha
+    tiver sido reorganizada). Cada alteração vai para a aba Historico. Devolve o nº de valores alterados.
+    """
+    from openpyxl import load_workbook
+    with _write_lock:
+        wb = load_workbook(path)
+        ws = _sheet(wb, "Trechos")
+        if ws is None:
+            raise PlanilhaInvalida("a planilha não tem a aba Trechos.")
+        idx, _rows_ = _rows(ws)
+        c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
+        hist = _sheet(wb, "Historico")
+        if hist is None:
+            hist = wb.create_sheet("Historico")
+            _write_sheet(hist, HIST_COLS, [], [18, 24, 22, 18, 10, 10, 14])
+            hist.delete_rows(2)
+        changed, now = 0, datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        for u in updates:
+            n = int(u["linha"])
+            proj = _txt(ws.cell(n, c_proj + 1).value).upper()
+            nome = _txt(ws.cell(n, c_tr + 1).value)
+            if proj != code.upper() or nome != str(u.get("trecho", "")):
+                raise PlanilhaInvalida(f"linha {n} da aba Trechos não é mais '{u.get('trecho')}' de {code}; "
+                                       "atualize o painel e lance de novo.")
+            for atividade, valor in (u.get("valores") or {}).items():
+                c = _col(idx, f"{atividade} (%)", atividade)
+                if c is None:
+                    raise PlanilhaInvalida(f"aba Trechos sem a coluna da atividade '{atividade}'.")
+                try:
+                    v = float(str(valor).replace(",", "."))
+                except ValueError:
+                    raise PlanilhaInvalida(f"valor inválido para {atividade}: {valor}") from None
+                if not 0 <= v <= 100:
+                    raise PlanilhaInvalida(f"{atividade} deve ficar entre 0 e 100 (recebido {valor}).")
+                cell = ws.cell(n, c + 1)
+                try:
+                    old = _pct(cell)
+                except ValueError:
+                    old = None
+                if old is not None and abs(old - v) < 1e-9:
+                    continue
+                cell.value = round(v, 1)
+                cell.number_format = "0.0"
+                hist.append([now, proj, nome, atividade, old, round(v, 1), origem])
+                changed += 1
+        if changed:
+            _save_atomic(wb, path)
+            log.info("Avanço dos trechos de %s gravado pelo painel (%d valores)", code, changed)
+        return changed
+
+
+def needs_migration(path: Path) -> bool:
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True)
+    try:
+        return _sheet(wb, "Trechos") is None
+    finally:
+        wb.close()
+
+
+def migrate(path: Path) -> bool:
+    """Acrescenta as abas Trechos/Atividades/Historico a uma planilha criada antes delas.
+
+    As linhas da aba Montagem dos projetos que passam a ter trechos são retiradas somente se ainda
+    estiverem como foram criadas (sem nenhum % ou data lançada).
+    """
+    from openpyxl import load_workbook
+    wb = load_workbook(path)
+    if _sheet(wb, "Trechos") is not None:
+        return False
+    _add_trecho_sheets(wb)
+    com_trechos = {t["projeto"] for t in SEMENTE_TRECHOS}
+    ws = _sheet(wb, "Montagem")
+    if ws is not None:
+        idx, rows = _rows(ws)
+        c_proj, c_item = _col(idx, "Projeto"), _col(idx, "Item")
+        keys = [k for k in idx if k not in (norm("Projeto"), norm("Item"), norm("Fonte no desenho"))]
+        for r in reversed(rows):
+            proj = _txt(r[c_proj].value).upper()
+            untouched = all(r[idx[k]].value in (None, "", 0) for k in keys)
+            if proj in com_trechos and untouched:
+                ws.delete_rows(r[c_item].row)
+    _save_atomic(wb, path)
+    log.info("Planilha de controle atualizada com as abas Trechos, Atividades e Historico.")
+    return True
+
+
+class Store:
+    """Lê a planilha sob demanda e guarda o resultado até o arquivo (ou o dia) mudar."""
+
+    def __init__(self, path: Path = C.CONTROL_FILE):
+        self.path = path
+        self._sig = None
+        self._data: dict | None = None
+        self.erro: str | None = None
+        self._lock = threading.Lock()
+
+    def get(self) -> dict | None:
+        with self._lock:
+            if not self.path.exists():
+                self.erro = f"Planilha {self.path.name} não encontrada em APP_3D."
+                return self._data
+            st = self.path.stat()
+            sig = (st.st_mtime, st.st_size, date.today())
+            if sig != self._sig:
+                try:
+                    self._data = load(self.path)
+                    self.erro = None
+                    log.info("Planilha de controle carregada: %s", self.path.name)
+                except Exception as exc:          # salva com erro ou lida durante a gravação
+                    self.erro = str(exc)
+                    log.warning("Planilha de controle com erro: %s", exc)
+                    return self._data             # mantém a última versão válida
+                self._sig = sig
+            return self._data
+
+    def invalidate(self):
+        with self._lock:
+            self._sig = None

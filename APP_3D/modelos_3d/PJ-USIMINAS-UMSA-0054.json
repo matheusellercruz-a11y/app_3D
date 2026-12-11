@@ -1,0 +1,176 @@
+{
+ "formato": 2,
+ "solidos": 2399,
+ "triangulos": 873992,
+ "dimensoes_mm": [
+  19247.0,
+  15965.0,
+  9660.0
+ ],
+ "origem_mm": [
+  5923.5,
+  -4282.68,
+  0.0
+ ],
+ "grupos": [
+  {
+   "id": "tubulacao",
+   "tipo": "tubulacao",
+   "nome": "Tubulação",
+   "layers": [
+    "ID05 (cor 2)"
+   ],
+   "solidos": 7,
+   "triangulos": 5944
+  },
+  {
+   "id": "g1",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 7 - de blocos",
+   "layers": [
+    "0 (cor 7 branco/preto)"
+   ],
+   "solidos": 2160,
+   "triangulos": 820800
+  },
+  {
+   "id": "g2",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 252",
+   "layers": [
+    "0 (cor 252 cinza)"
+   ],
+   "solidos": 180,
+   "triangulos": 40784
+  },
+  {
+   "id": "g3",
+   "tipo": "contexto",
+   "nome": "Layer ID01 - cor 6",
+   "layers": [
+    "ID01 (cor 6 magenta)"
+   ],
+   "solidos": 31,
+   "triangulos": 5756
+  },
+  {
+   "id": "g4",
+   "tipo": "contexto",
+   "nome": "Layer ID01 - cor 6 - de blocos",
+   "layers": [
+    "ID01 (cor 6 magenta)"
+   ],
+   "solidos": 15,
+   "triangulos": 588
+  },
+  {
+   "id": "g5",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 33",
+   "layers": [
+    "0 (cor 33 laranja)"
+   ],
+   "solidos": 6,
+   "triangulos": 120
+  }
+ ],
+ "pecas_tubulacao": [
+  {
+   "handle": "3A888",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1212.0,
+    3949.0,
+    3949.0
+   ],
+   "triangulos": 256
+  },
+  {
+   "handle": "3A884",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1212.0,
+    2308.0,
+    3501.0
+   ],
+   "triangulos": 2668
+  },
+  {
+   "handle": "2D001",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    592.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "2CFFD",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    592.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "2CFE8",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1220.0,
+    2418.0,
+    2418.0
+   ],
+   "triangulos": 1660
+  },
+  {
+   "handle": "22D49",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1209.0,
+    1213.0,
+    13997.0
+   ],
+   "triangulos": 164
+  },
+  {
+   "handle": "1CA56",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1213.0,
+    1213.0,
+    4372.0
+   ],
+   "triangulos": 284
+  }
+ ],
+ "tubulacao": {
+  "encontrada": true,
+  "diametro_mm": 1200.0,
+  "solidos": 7,
+  "pecas_no_diametro": 5,
+  "layers": [
+   "ID05 (cor 2)"
+  ],
+  "regra": "grupo (layer e cor do DWG) que contém sólidos cuja menor dimensão corresponde ao diâmetro do plano de corte (1200 mm, faixa 97% a 110%)"
+ },
+ "codigo": "PJ-USIMINAS-UMSA-0054",
+ "gerado_em": "11/12/2026 15:18",
+ "dwg": {
+  "arquivo": "PJ-USIMINAS-UMSA-0054 - REDE LDG 05 CALDEIRA 140 DN1200 - SAL-15.dwg",
+  "modificado_em": "08/12/2026 07:48"
+ },
+ "dwg_assinatura": "PJ-USIMINAS-UMSA-0054 - REDE LDG 05 CALDEIRA 140 DN1200 - SAL-15.dwg|1796726928.916",
+ "autocad": "C:\\Program Files\\Autodesk\\AutoCAD 2014\\accoreconsole.exe",
+ "tamanho_kb": 10190,
+ "duracao_s": 78
+}

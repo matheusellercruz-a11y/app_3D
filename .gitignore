@@ -1,0 +1,21 @@
+# Ambiente Python (recriado pelo iniciar_pipetrack.bat)
+.venv/
+__pycache__/
+*.pyc
+
+# Saídas geradas pelo app / arquivos temporários
+logs/
+reports/
+uploads/
+APP_3D/relatorios/
+APP_3D/conversao_3d/
+APP_3D/cache_desenhos/
+acad.err
+plot.log
+
+# Arquivos de trava/backup do AutoCAD e do Excel
+*.bak
+*.dwl
+*.dwl2
+~$*
+*.tmp

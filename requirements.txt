@@ -1,0 +1,21 @@
+# =============================================================================
+#  PipeTrack 4D - Dependências Python
+#  Instalação:  pip install -r requirements.txt
+#  (rede corporativa com inspeção SSL:  pip install --use-feature=truststore -r requirements.txt)
+# =============================================================================
+
+# --- Servidor web / API ---
+Flask>=3.0,<4.0
+
+# --- Planilha de controle ---
+openpyxl>=3.1
+
+# --- Desenhos (PDF de referência e plotagem do DWG -> imagem) ---
+pypdfium2>=4.20
+Pillow>=10.0
+
+# --- Modelo 3D (sólidos do DWG exportados pelo AutoCAD -> GLB) ---
+numpy>=1.26
+
+# --- Relatório PDF ---
+reportlab>=4.0

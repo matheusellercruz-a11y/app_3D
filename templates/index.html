@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }} — {{ subtitle }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/imagens/marca/favicon_32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="/static/imagens/marca/favicon_64.png">
+  <meta name="theme-color" content="#1B1B1B">
+  <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/static/css/style.css?v={{ cache_bust }}">
+</head>
+<body>
+
+<!-- ======================================================================
+     BARRA SUPERIOR
+     ====================================================================== -->
+<header class="app-header">
+  <div class="brand">
+    <img class="brand-logo" src="/static/imagens/marca/usiminas_mecanica_header.png" alt="{{ empresa }}" width="107" height="36">
+    <img class="brand-symbol" src="/static/imagens/marca/usiminas_u.png" alt="{{ empresa }}" width="27" height="30">
+    <div class="brand-text">
+      <div class="brand-name">{{ app_name }}</div>
+      <div class="brand-sub">{{ subtitle }}</div>
+    </div>
+  </div>
+
+  <div class="project-info d-none d-lg-flex">
+    <div class="project-name" id="headTitle">Carregando…</div>
+    <div class="project-meta">
+      <span><i class="bi bi-calendar-check"></i> Data de corte <b id="cutDate">–</b></span>
+      <span class="sep">•</span>
+      <span id="dataSource"><i class="bi bi-file-earmark-spreadsheet"></i> –</span>
+      <span class="sep">•</span>
+      <span id="liveStatus" class="live"><span class="dot"></span> <span class="txt">conectando</span></span>
+    </div>
+  </div>
+
+  <div class="header-actions">
+    <button class="btn btn-sm btn-ghost" id="btnReload" title="Reler a planilha e os desenhos agora">
+      <i class="bi bi-arrow-repeat"></i><span class="d-none d-xl-inline"> Atualizar</span>
+    </button>
+    <a class="btn btn-sm btn-ghost" id="btnSheet" href="/api/planilha" title="Baixar a planilha de controle">
+      <i class="bi bi-file-earmark-excel"></i><span class="d-none d-xl-inline"> Planilha</span>
+    </a>
+    <button class="btn btn-sm btn-ghost" id="btnUpload" title="Enviar a planilha de controle atualizada">
+      <i class="bi bi-cloud-upload"></i><span class="d-none d-xl-inline"> Enviar</span>
+    </button>
+    <button class="btn btn-sm btn-primary" id="btnPdf">
+      <i class="bi bi-file-earmark-pdf"></i> <span id="btnPdfTxt">Relatório PDF</span>
+    </button>
+  </div>
+</header>
+
+<!-- ======================================================================
+     SELEÇÃO: FASE E PROJETO
+     ====================================================================== -->
+<nav class="filter-bar" aria-label="Seleção de fase e projeto">
+  <div class="filter filter-phase">
+    <label id="lblFase">Fase</label>
+    <div class="seg" role="radiogroup" aria-labelledby="lblFase">
+      <button type="button" role="radio" class="seg-btn" data-fase="desmontagem" aria-checked="true">
+        <i class="bi bi-scissors"></i> Desmontagem</button>
+      <button type="button" role="radio" class="seg-btn" data-fase="montagem" aria-checked="false">
+        <i class="bi bi-wrench-adjustable"></i> Montagem</button>
+    </div>
+  </div>
+  <div class="filter filter-proj">
+    <label for="fProjeto">Projeto</label>
+    <select class="form-select form-select-sm" id="fProjeto"><option value="">Todos os projetos</option></select>
+  </div>
+  <div class="filter-origin" id="phaseOrigin"></div>
+</nav>
+
+<main class="app-main">
+  <div id="banners"></div>
+
+  <!-- KPIs da fase -->
+  <section class="kpi-grid mb-3" aria-label="Indicadores da fase">
+    <div class="kpi kpi-hero">
+      <div class="kpi-label" id="kAvLabel">Avanço</div>
+      <div class="hero-value" id="kAv">–</div>
+      <div class="hero-meter meter neutral"><span id="kAvBar"></span><i class="plan-mark d-none" id="kAvPlan"></i></div>
+      <div class="kpi-sub" id="kAvSub"></div>
+    </div>
+    <div class="kpi"><div class="kpi-label"><i class="bi bi-folder2"></i> Projetos</div><div class="kpi-value" id="kProj">–</div><div class="kpi-sub" id="kProjSub"></div></div>
+    <div class="kpi"><div class="kpi-label"><i class="bi bi-check2-circle"></i> Itens concluídos</div><div class="kpi-value" id="kDone">–</div><div class="kpi-sub" id="kDoneSub"></div></div>
+    <div class="kpi"><div class="kpi-label"><i class="bi bi-calendar-range"></i> Planejado na data de corte</div><div class="kpi-value" id="kPlan">–</div><div class="kpi-sub" id="kPlanSub"></div></div>
+    <div class="kpi"><div class="kpi-label"><i class="bi bi-clock-history"></i> Itens atrasados</div><div class="kpi-value" id="kLate">–</div><div class="kpi-sub" id="kLateSub"></div></div>
+  </section>
+
+  <!-- Resumo por projeto -->
+  <section class="card pt-card mb-3">
+    <div class="card-header"><span><i class="bi bi-table"></i> Resumo por projeto</span><span class="hint" id="sumHint"></span></div>
+    <div class="table-responsive">
+      <table class="table pt-table mb-0" id="sumTable">
+        <thead><tr><th>Projeto</th><th>Rede (nome da pasta)</th><th>Desenho usado</th><th>Avanço</th><th>Status</th><th class="num">Concluídos</th><th class="num">Planejado</th><th class="num">Desvio</th><th class="num">Atrasados</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Detalhe de cada projeto -->
+  <section id="details" aria-label="Detalhe por projeto"></section>
+
+  <!-- Relatórios emitidos -->
+  <section class="card pt-card mb-3">
+    <div class="card-header"><span><i class="bi bi-folder2-open"></i> Relatórios emitidos</span>
+      <button class="btn btn-sm btn-ghost" id="btnRefreshReports" title="Atualizar lista"><i class="bi bi-arrow-clockwise"></i></button></div>
+    <ul class="report-list" id="reportList"><li class="empty">Carregando…</li></ul>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <img src="/static/imagens/marca/usiminas_u.png" alt="" width="12" height="13" class="footer-symbol">
+  {{ empresa }} · {{ app_name }} v{{ version }} · <span id="footerInfo">dados: desenhos e DWGs das pastas PJ-USIMINAS e planilha APP_3D/controle_avanco.xlsx</span>
+</footer>
+
+<!-- Envio da planilha -->
+<div class="modal fade" id="uploadModal" tabindex="-1" aria-labelledby="uploadTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content pt-modal" id="uploadForm">
+      <div class="modal-header"><h5 class="modal-title" id="uploadTitle">Enviar planilha de controle</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <p class="small text-secondary">A planilha é validada antes de substituir <b>APP_3D/controle_avanco.xlsx</b>; a versão anterior fica em <b>uploads/backup</b>. Também é possível editar o arquivo direto na pasta e salvar.</p>
+        <input class="form-control" type="file" id="uploadFile" accept=".xlsx" required>
+        <div class="progress mt-3 d-none" id="uploadProgress" role="progressbar" aria-label="Enviando"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div></div>
+        <div class="small mt-2" id="uploadMsg" role="status"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="uploadSubmit">Enviar</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Geração do PDF -->
+<div class="modal fade" id="pdfModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content pt-modal"><div class="modal-body text-center py-4">
+      <div class="spinner-border text-success mb-3" role="status"></div>
+      <div id="pdfModalTxt">Gerando o relatório…</div>
+      <div class="small text-secondary">O modelo 3D e os desenhos entram em alta resolução; pode levar alguns segundos.</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+
+<script type="importmap">
+{ "imports": { "three": "/static/vendor/three/three.module.min.js", "three/addons/": "/static/vendor/three/addons/" } }
+</script>
+<script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/static/js/app.js?v={{ cache_bust }}"></script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+{
+ "formato": 2,
+ "solidos": 2416,
+ "triangulos": 875924,
+ "dimensoes_mm": [
+  12201.0,
+  37120.0,
+  8656.0
+ ],
+ "origem_mm": [
+  -3500.69,
+  -4619.16,
+  -200.0
+ ],
+ "grupos": [
+  {
+   "id": "tubulacao",
+   "tipo": "tubulacao",
+   "nome": "Tubulação",
+   "layers": [
+    "ID05 (cor 2)"
+   ],
+   "solidos": 9,
+   "triangulos": 5760
+  },
+  {
+   "id": "g1",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 7 - de blocos",
+   "layers": [
+    "0 (cor 7 branco/preto)"
+   ],
+   "solidos": 2160,
+   "triangulos": 820800
+  },
+  {
+   "id": "g2",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 252",
+   "layers": [
+    "0 (cor 252 cinza)"
+   ],
+   "solidos": 180,
+   "triangulos": 40784
+  },
+  {
+   "id": "g3",
+   "tipo": "contexto",
+   "nome": "Layer ID01 - cor 6",
+   "layers": [
+    "ID01 (cor 6 magenta)"
+   ],
+   "solidos": 41,
+   "triangulos": 7676
+  },
+  {
+   "id": "g4",
+   "tipo": "contexto",
+   "nome": "Layer ID01 - cor 6 - de blocos",
+   "layers": [
+    "ID01 (cor 6 magenta)"
+   ],
+   "solidos": 20,
+   "triangulos": 784
+  },
+  {
+   "id": "g5",
+   "tipo": "contexto",
+   "nome": "Layer 0 - cor 33",
+   "layers": [
+    "0 (cor 33 laranja)"
+   ],
+   "solidos": 6,
+   "triangulos": 120
+  }
+ ],
+ "pecas_tubulacao": [
+  {
+   "handle": "1DB1B",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1210.0,
+    1213.0,
+    11391.0
+   ],
+   "triangulos": 180
+  },
+  {
+   "handle": "1DAE7",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    604.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "1DADF",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    604.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "1DADC",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1213.0,
+    2403.0,
+    2403.0
+   ],
+   "triangulos": 1660
+  },
+  {
+   "handle": "1776E",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1208.0,
+    1213.0,
+    20779.0
+   ],
+   "triangulos": 132
+  },
+  {
+   "handle": "17743",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1212.0,
+    1212.0,
+    3700.0
+   ],
+   "triangulos": 304
+  },
+  {
+   "handle": "1773F",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    604.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "17736",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    604.0,
+    1212.0,
+    1213.0
+   ],
+   "triangulos": 456
+  },
+  {
+   "handle": "17733",
+   "layer": "ID05",
+   "cor_aci": 2,
+   "dim_mm": [
+    1213.0,
+    2403.0,
+    2403.0
+   ],
+   "triangulos": 1660
+  }
+ ],
+ "tubulacao": {
+  "encontrada": true,
+  "diametro_mm": 1200.0,
+  "solidos": 9,
+  "pecas_no_diametro": 5,
+  "layers": [
+   "ID05 (cor 2)"
+  ],
+  "regra": "grupo (layer e cor do DWG) que contém sólidos cuja menor dimensão corresponde ao diâmetro do plano de corte (1200 mm, faixa 97% a 110%)"
+ },
+ "codigo": "PJ-USIMINAS-UMSA-0055",
+ "gerado_em": "11/12/2026 15:20",
+ "dwg": {
+  "arquivo": "PJ-USIMINAS-UMSA-0055 - REDE SAÍDA BOOSTER LDG - DN1200 -.dwg",
+  "modificado_em": "08/12/2026 10:40"
+ },
+ "dwg_assinatura": "PJ-USIMINAS-UMSA-0055 - REDE SAÍDA BOOSTER LDG - DN1200 -.dwg|1796737241.149",
+ "autocad": "C:\\Program Files\\Autodesk\\AutoCAD 2014\\accoreconsole.exe",
+ "tamanho_kb": 10180,
+ "duracao_s": 78
+}
