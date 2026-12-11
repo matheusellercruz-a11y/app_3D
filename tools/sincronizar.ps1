@@ -101,19 +101,19 @@ function Sync-Repo {
     $atras = [int](Invoke-Git rev-list --count "HEAD..$Remoto/$Ramo")
     if ($atras -gt 0) {
         $bk = Backup-Planilha 'antes_atualizar'
-        Invoke-Git merge -q --no-edit "$Remoto/$Ramo"
+        Invoke-Git merge -q --no-edit "$Remoto/$Ramo" 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) {
             $conflitos = @(Invoke-Git diff --name-only --diff-filter=U)
             if ($conflitos.Count -eq 1 -and $conflitos[0] -eq $Planilha) {
                 # avanco lancado nos dois computadores: fica a versao do GitHub, a local vai para o backup
-                Invoke-Git checkout --theirs -- $Planilha
+                Invoke-Git checkout -q --theirs -- $Planilha 2>$null | Out-Null
                 Invoke-Git add -- $Planilha
                 Invoke-Git commit -q --no-edit
                 Write-Msg 'ATENCAO: houve lancamento de avanco nos dois computadores.' Red
                 Write-Msg 'Ficou a planilha do GitHub; a planilha deste computador foi guardada em:' Red
                 Write-Msg $bk Red
             } else {
-                Invoke-Git merge --abort
+                Invoke-Git merge --abort 2>$null | Out-Null
                 Write-Msg ('Conflito em arquivos de codigo (' + ($conflitos -join ', ') + '): atualizacao cancelada.') Red
                 return
             }
