@@ -171,8 +171,9 @@ function Restore-Versao {
 
     $bkTag = 'backup-' + (Get-Date -Format 'yyyyMMdd-HHmm')
     Invoke-Git tag -a $bkTag -m "Estado antes de voltar para $tag"
-    # a planilha (dados) e a pasta tools (sincronizacao) continuam na versao atual
-    Invoke-Git restore "--source=$tag" --staged --worktree -- . ":(exclude)$Planilha" ":(exclude)tools"
+    # a planilha (dados) e os arquivos de inicializacao/sincronizacao continuam na versao atual
+    Invoke-Git restore "--source=$tag" --staged --worktree -- . ":(exclude)$Planilha" ":(exclude)tools" `
+        ":(exclude)iniciar_pipetrack.bat" ":(exclude)voltar_versao.bat" ":(exclude).gitattributes" ":(exclude).gitignore"
     Invoke-Git commit -q -m "Voltar o codigo para a versao $tag"
     if ($LASTEXITCODE -ne 0) { Write-Msg "O codigo ja e igual ao de $tag." Green; return }
     Invoke-Git push -q $Remoto "HEAD:$Ramo" "refs/tags/$bkTag"
