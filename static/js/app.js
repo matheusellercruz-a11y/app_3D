@@ -330,9 +330,11 @@
     const pesos = items[0].atividades.map((a) => `${a.nome} ${fmt(a.peso, a.peso % 1 ? 1 : 0)}`).join(' · ');
     const cards = items.map((i) => {
       const av = previewAv(ek(p), i); const s = statusOf(av); const dirty = !!S.edits[ek(p)]?.[i.linha];
-      const pecas = i.pecas.map((h) => {
+      const pecas = i.pecas.map((hp) => {
+        const [h, rg] = hp.split(':');                     // "32DAC:0-37" = parte da peça
         const x = pecasModelo.get(h);
-        if (!x) return `<span class="text-warning" title="Peça não encontrada no modelo 3D">${esc(h)} ⚠</span>`;
+        if (!x) return `<span class="text-warning" title="Peça não encontrada no modelo 3D">${esc(hp)} ⚠</span>`;
+        if (rg) return `${esc(h)} <span class="dim">(parte ${esc(rg.replace('-', '–'))}% do eixo)</span>`;
         if (x.nome) return `<span title="${esc(x.nome)}${x.fonte ? ` — ${esc(x.fonte)}` : ''}">${esc(h)}${x.estimado ? '<sup class="text-warning">*</sup>' : ''}</span>`;
         return `${h} <span class="dim">(${x.dim_mm.map((d) => fmt(d)).join(' × ')} mm)</span>`;
       }).join(', ');
@@ -661,7 +663,7 @@
         const b = r.domElement.getBoundingClientRect();
         ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
         this.ray.setFromCamera(ndc, this.camera);
-        const hit = this.ray.intersectObjects([...this.pipe, ...this.fixed].filter((m) => m.visible), false)[0];
+        const hit = this.pick(this.ray.intersectObjects([...this.pipe, ...this.fixed].filter((m) => m.visible), false));
         if (hit && hit.object.userData.fixo) {
           const u = hit.object.userData;
           tip.style.display = 'block'; tip.style.left = `${e.clientX - b.left + 14}px`; tip.style.top = `${e.clientY - b.top + 10}px`;
@@ -672,7 +674,7 @@
           const u = o.userData;
           const peca = !u.handle ? '' : u.nome
             ? `<span class="dim">peça ${esc(u.handle)} · ${esc(u.nome)}${u.estimado ? ' <b class="text-warning">(estimada)</b>' : ''}</span>`
-            : `<span class="dim">peça do DWG ${esc(u.handle)}${u.dim ? ` · ${u.dim.map((d) => fmt(d)).join(' × ')} mm` : ''}</span>`;
+            : `<span class="dim">peça do DWG ${esc(u.handle)}${u.faixa ? ` (parte de ${u.faixa[0]}% a ${u.faixa[1]}% do eixo)` : ''}${u.dim ? ` · ${u.dim.map((d) => fmt(d)).join(' × ')} mm` : ''}</span>`;
           tip.style.display = 'block'; tip.style.left = `${e.clientX - b.left + 14}px`; tip.style.top = `${e.clientY - b.top + 10}px`;
           tip.innerHTML = t ? `<b>${esc(t.nome)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}<br>${fmtPct(t.avanco)} — ${esc(t.status)}<br>${peca}<br><span class="dim">clique para lançar o avanço</span>`
             : this.byTrecho ? `<b>Tubulação fora dos trechos de ${esc((this.state.fase || '').toLowerCase())}</b><br>${peca}`
@@ -689,7 +691,7 @@
         const b = r.domElement.getBoundingClientRect();
         ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
         this.ray.setFromCamera(ndc, this.camera);
-        const hit = this.ray.intersectObjects(this.pipe.filter((m) => m.visible), false)[0];
+        const hit = this.pick(this.ray.intersectObjects(this.pipe.filter((m) => m.visible), false));
         if (hit?.object.userData.trecho) this.onPick?.(hit.object.userData.trecho);
       });
 
@@ -746,13 +748,61 @@
       this.makeGrid(); this.applyCtx(); this.applyState();
     }
 
+    /* eixo principal de uma peça (mundo), orientado da ponta mais baixa para a mais alta, e a faixa s do eixo */
+    axisOf(m) {
+      const T = this.T; m.updateWorldMatrix(true, false);
+      const pa = m.geometry.attributes.position; const v = new T.Vector3(); const pts = [];
+      const step = Math.max(1, Math.floor(pa.count / 4000));
+      for (let i = 0; i < pa.count; i += step) pts.push(v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).clone());
+      const c = pts.reduce((a, p) => a.add(p), new T.Vector3()).divideScalar(pts.length);
+      const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      pts.forEach((p) => { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) C[r * 3 + k] += d[r] * d[k]; });
+      let a = new T.Vector3(1, 1, 1).normalize();
+      for (let it = 0; it < 40; it++) {          // iteração de potência: maior autovetor da covariância
+        a = new T.Vector3(C[0] * a.x + C[1] * a.y + C[2] * a.z, C[3] * a.x + C[4] * a.y + C[5] * a.z, C[6] * a.x + C[7] * a.y + C[8] * a.z).normalize();
+      }
+      if (a.y < -1e-3 || (Math.abs(a.y) <= 1e-3 && a.x < 0)) a.negate();
+      const s = pts.map((p) => a.dot(p));
+      return { a, smin: Math.min(...s), smax: Math.max(...s) };
+    }
+
+    /* parte de uma peça ("HANDLE:a-b" = entre a% e b% do eixo, a partir da ponta mais baixa): cópia recortada */
+    partOf(key) {
+      this.parts ||= new Map();
+      if (this.parts.has(key)) return this.parts.get(key);
+      const T = this.T; const [h, rg] = key.split(':'); const [a, b] = (rg || '').split('-').map(Number);
+      const base = this.pipe.find((m) => m.userData.handle === h && !m.userData.parte);
+      if (!base || !(b > a)) { this.parts.set(key, null); return null; }
+      const ax = this.axisOf(base); const L = ax.smax - ax.smin;
+      const sa = ax.smin + (L * a) / 100; const sb = ax.smin + (L * b) / 100;
+      const m = new T.Mesh(base.geometry, base.material.clone());
+      m.position.copy(base.position); m.quaternion.copy(base.quaternion); m.scale.copy(base.scale);
+      m.material.clippingPlanes = [new T.Plane(ax.a.clone(), -sa), new T.Plane(ax.a.clone().negate(), sb)];
+      m.material.side = T.DoubleSide;           // a ponta recortada mostra o interior do tubo
+      Object.assign(m.userData, { ...base.userData, parte: key, faixa: [a, b], eixo: ax.a, s: [sa, sb] });
+      m.renderOrder = base.renderOrder;
+      base.parent.add(m); this.pipe.push(m); this.parts.set(key, m);
+      this.renderer.localClippingEnabled = true;
+      return m;
+    }
+
+    /* primeiro acerto do raio que esteja dentro da parte visível (o raio ignora os planos de recorte) */
+    pick(hits) {
+      return hits.find((h) => { const u = h.object.userData; if (!u.parte) return true; const s = u.eixo.dot(h.point); return s >= u.s[0] - 1e-6 && s <= u.s[1] + 1e-6; });
+    }
+
     applyState() {
       if (!this.pipeMat || !this.state) return;
       const st = this.state; const byHandle = new Map();
       (st.trechos || []).forEach((t) => t.pecas.forEach((h) => byHandle.set(h, t)));
+      // partes de peças pedidas pelos trechos: a peça inteira some e aparecem as partes
+      const partes = [...byHandle.keys()].filter((k) => k.includes(':'));
+      partes.forEach((k) => this.partOf(k));
+      const divididas = new Set(partes.map((k) => k.split(':')[0]));
+      this.pipe.forEach((m) => { m.visible = m.userData.parte ? byHandle.has(m.userData.parte) : !divididas.has(m.userData.handle); });
       this.byTrecho = byHandle.size > 0 && this.pipe.some((m) => m.userData.handle);
       this.pipe.forEach((m) => {
-        const t = this.byTrecho ? byHandle.get(m.userData.handle) || null : null;
+        const t = this.byTrecho ? byHandle.get(m.userData.parte || m.userData.handle) || null : null;
         const mat = m.material; m.userData.trecho = t;
         if (this.byTrecho && !t) {                       // peça fora dos trechos: translúcida
           mat.color.set(cores3d().fora); mat.transparent = true; mat.opacity = cores3d().foraOp; mat.depthWrite = false;

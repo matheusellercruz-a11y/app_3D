@@ -105,6 +105,9 @@ DEFAULT_ATIVIDADES = [("Posicionamento", 1.0), ("Ajuste", 1.0), ("Solda", 1.0)]
 # Trechos da DESMONTAGEM: marcados pelo usuário sobre o desenho de referência (14/12/2026), entre as
 # linhas de corte. Peças do modelo 3D montado das cotas desse desenho (core/isometrico.py).
 TRECHO_FONTE_DESM = "Trecho marcado pelo usuário sobre o desenho de referência {ref} em 14/12/2026 (linhas de corte)"
+FONTE_56_DESM = ("Plano de corte PJ-USIMINAS-UMSA-0056 (folha XX): CORTE 1 e CORTE 2; cotas 840, 560, curva 50°, "
+                 "2028; PESO APROXIMADO: 375KG. Ramal DN 500 (1265F, 12677, 1266E) permanece e divisão em 2 "
+                 "trechos no reto 32DAC (~37% a partir da curva inferior), informados pelo usuário em 14/12/2026.")
 SEMENTE_TRECHOS_DESM = [
     {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 1 - até a entrada do equipamento", "pecas": "C1, R2, C2, R3",
      "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001131")},
@@ -117,12 +120,20 @@ SEMENTE_TRECHOS_DESM = [
     # 0056: o plano de corte do projeto (folha XX) define UM trecho, entre o CORTE 1 e o CORTE 2. Sem modelo
     # do trecho existente: usa as peças DN 800 do modelo do DWG. O ramal DN 500 (1265F, 12677, 1266E)
     # PERMANECE (informado pelo usuário em 14/12/2026) e fica fora do trecho.
-    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - entre o Corte 1 e o Corte 2",
-     "pecas": "104C6, 104BE, 104C2, 104BA, 12631, 32DAC, 10416, 12627, 103F4, 32657, 32653",
-     "fonte": "Plano de corte PJ-USIMINAS-UMSA-0056 (folha XX): CORTE 1 e CORTE 2; cotas 840, 560, curva 50°, "
-              "2028; PESO APROXIMADO: 375KG. Ramal DN 500 (1265F, 12677, 1266E) permanece (informado pelo "
-              "usuário em 14/12/2026)."},
+    # Divisão em 2 trechos marcada pelo usuário sobre o modelo 3D (14/12/2026): linha no reto inclinado
+    # 32DAC, a ~37% do comprimento a partir da curva inferior (posição lida na imagem: aproximada).
+    # "32DAC:0-37" = parte da peça entre 0% e 37% do seu eixo, medido a partir da ponta mais baixa.
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - superior",
+     "pecas": "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100", "fonte": FONTE_56_DESM},
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 2 - inferior",
+     "pecas": "32DAC:0-37, 12631, 104BA, 104C2, 104C6, 104BE", "fonte": FONTE_56_DESM},
 ]
+# Trechos divididos depois de criados: (projeto, trecho antigo) -> trechos novos. Na migração, a linha
+# antiga vira as novas, que herdam os % e as datas já lançados (o trecho inteiro tinha esse avanço).
+DIVISOES_TRECHOS_DESM = {
+    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Trecho 1 - superior",
+                                                                         "Trecho 2 - inferior"],
+}
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
 
@@ -132,7 +143,8 @@ TRECHO_CFG = {
                  "fonte": TRECHO_FONTE, "pecas": "Peças do DWG (handle)", "aba_itens": "Montagem"},
     "desmontagem": {"aba": "Trechos Desmontagem", "aba_ativ": "Atividades Desmontagem", "ativ": DEFAULT_ATIV_DESM,
                     "semente": SEMENTE_TRECHOS_DESM, "fonte": TRECHO_FONTE_DESM.format(ref="de referência"),
-                    "pecas": "Peças do modelo de referência", "aba_itens": "Desmontagem"},
+                    "pecas": "Peças do modelo de referência", "aba_itens": "Desmontagem",
+                    "divisoes": DIVISOES_TRECHOS_DESM},
 }
 PECAS_LABELS = ("Peças do DWG (handle)", "Peças do DWG", "Peças do modelo de referência", "Peças", "Pecas")
 TRECHO_COLS_BASE = [("projeto", "Projeto"), ("trecho", "Trecho"), ("pecas", "Peças do DWG (handle)"),
@@ -696,13 +708,66 @@ def _pecas_a_preencher(ws, semente) -> list[tuple[int, int, dict]]:
     return out
 
 
+def _divisoes_pendentes(ws, cfg) -> list[tuple[int, str, list[str]]]:
+    """Linhas de trechos que foram divididos (cfg["divisoes"]) e ainda não foram trocados pelos novos."""
+    div = cfg.get("divisoes") or {}
+    if not div:
+        return []
+    idx, rows = _rows(ws)
+    c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
+    if c_proj is None or c_tr is None:
+        return []
+    presentes = {(_txt(r[c_proj].value).upper(), _txt(r[c_tr].value)) for r in rows}
+    out = []
+    for r in rows:
+        chave = (_txt(r[c_proj].value).upper(), _txt(r[c_tr].value))
+        novos = div.get(chave)
+        if novos and not any((chave[0], n) in presentes for n in novos):
+            out.append((r[c_proj].row, chave[0], novos))
+    return out
+
+
+def _dividir_trechos(ws, cfg) -> list[str]:
+    """Troca cada trecho dividido pelos novos trechos da semente; os novos herdam % e datas da linha antiga."""
+    from copy import copy
+    header = {norm(_txt(c.value)): j for j, c in enumerate(ws[1], start=1)}
+    c_tr, c_fonte, c_obs = header.get(norm("Trecho")), header.get(norm("Fonte")), header.get(norm("Observação"))
+    c_pecas = next((header[norm(l)] for l in PECAS_LABELS if norm(l) in header), None)
+    seed = {(t["projeto"], t["trecho"]): t for t in cfg["semente"]}
+    feitos = []
+    for linha, proj, novos in sorted(_divisoes_pendentes(ws, cfg), reverse=True):
+        antigo = _txt(ws.cell(linha, c_tr).value)
+        if len(novos) > 1:
+            ws.insert_rows(linha + 1, amount=len(novos) - 1)
+        for k, nome in enumerate(novos):
+            r = linha + k
+            if k:                                            # cópia da linha antiga (valores e estilo)
+                for j in range(1, ws.max_column + 1):
+                    src, dst = ws.cell(linha, j), ws.cell(r, j)
+                    dst.value = src.value
+                    dst._style = copy(src._style)
+            t = seed.get((proj, nome), {})
+            ws.cell(r, c_tr, nome)
+            if c_pecas and t.get("pecas") is not None:
+                ws.cell(r, c_pecas, t["pecas"])
+            if c_fonte and t.get("fonte"):
+                ws.cell(r, c_fonte, t["fonte"])
+            if c_obs:
+                obs = _txt(ws.cell(r, c_obs).value)
+                nota = f"Dividido de '{antigo}' em {datetime.now():%d/%m/%Y} (herdou o avanço lançado)."
+                ws.cell(r, c_obs, f"{obs} {nota}".strip())
+        feitos.append(f"{proj} / {antigo} -> {', '.join(novos)}")
+    return feitos
+
+
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
     try:
         for cfg in TRECHO_CFG.values():
             ws = _sheet(wb, cfg["aba"])
-            if ws is None or _projetos_sem_trecho(ws, cfg["semente"]) or _pecas_a_preencher(ws, cfg["semente"]):
+            if (ws is None or _projetos_sem_trecho(ws, cfg["semente"]) or _pecas_a_preencher(ws, cfg["semente"])
+                    or _divisoes_pendentes(ws, cfg)):
                 return True
         return False
     finally:
@@ -753,6 +818,10 @@ def migrate(path: Path) -> bool:
             _add_trecho_sheet(wb, fase)
             log.info("Planilha de controle atualizada com as abas %s e %s.", cfg["aba"], cfg["aba_ativ"])
         else:
+            divididos = _dividir_trechos(ws_tr, cfg)
+            if divididos:
+                log.info("Trechos divididos na aba %s: %s.", cfg["aba"], "; ".join(divididos))
+                mudou = True
             preencher = _pecas_a_preencher(ws_tr, cfg["semente"])
             if preencher:                          # peças vazias que a semente passou a definir
                 idx_f = {norm(_txt(c.value)): j for j, c in enumerate(ws_tr[1], start=1)}

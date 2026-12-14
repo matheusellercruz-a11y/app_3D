@@ -247,7 +247,20 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 **No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
 
-**0056:** o plano de corte do projeto (folha XX) define **um trecho**, entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. Ele tem o mesmo lançamento de Marcação, Corte e Retirada. Não há modelo do trecho existente, então o 3D mostra o modelo do DWG, com toda a tubulação na cor do avanço.
+**0056:** o plano de corte do projeto (folha XX) dá o trecho entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. O usuário marcou mais uma linha de corte sobre o 3D, no reto inclinado 32DAC, e o trecho virou dois:
+
+| Trecho | Peças do DWG |
+|---|---|
+| Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) |
+| Trecho 2 - inferior | parte de baixo do 32DAC (`32DAC:0-37`), 12631, 104BA, 104C2, 104C6, 104BE |
+
+A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas duas linhas da aba Trechos Desmontagem.
+
+O ramal DN 500 (1265F, 12677, 1266E) **permanece**, conforme informado pelo usuário, e aparece translúcido.
+
+**Parte de uma peça:** na coluna de peças, `HANDLE:a-b` é a parte da peça entre a % e b % do seu eixo, contada a partir da ponta mais baixa. No 3D, cada parte toma a cor do seu trecho.
+
+**Trecho dividido:** a linha antiga do trecho virou as duas novas, que herdaram os % já lançados. A Observação de cada uma registra a divisão.
 
 **Itens antigos:** as linhas Corte 1, Corte 2 e Retirada da aba Desmontagem dos três projetos foram retiradas na migração, porque estavam sem nenhum lançamento. Os trechos substituem esses itens.
 
