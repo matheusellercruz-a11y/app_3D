@@ -210,7 +210,9 @@
       const av = previewAv(ek(p), i); const s = statusOf(av);
       return { nome: i.item, linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[ek(p)]?.[i.linha] };
     });
-    return { cor: f.cor, avanco: f.avanco, status: f.status_rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos };
+    const m = modelOf(p);
+    return { cor: f.cor, avanco: f.avanco, status: f.status_rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos,
+      equipamento: !!m.equipamento, cortes: m.cortes || 0 };
   }
 
   function attach3d(el, p, fase) {
@@ -563,6 +565,9 @@
     return _three;
   }
 
+  // cores fixas do modelo do desenho de referência (fora das faixas de status)
+  const COR_EQUIP = 0x8f86c4; const COR_EQUIP_DET = 0x4e4878; const COR_CORTE = 0xe0218a;
+  const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
   const CTX_MODES = [['transp', 'Contexto transparente'], ['opaco', 'Contexto opaco'], ['oculto', 'Só a tubulação']];
 
   class Viewer3D {
@@ -613,7 +618,7 @@
       this.controls.addEventListener('change', () => this.draw());
 
       const gltf = await new GLTFLoader().loadAsync(this.url);
-      this.pipe = []; this.ctx = [];
+      this.pipe = []; this.ctx = []; this.fixed = [];
       this.pipeMat = new THREE.MeshStandardMaterial({ color: 0x808080, metalness: 0.25, roughness: 0.45 });
       this.ctxMat = new THREE.MeshLambertMaterial({ color: 0x9ea6b0, flatShading: true, transparent: true, opacity: 0.22, depthWrite: false });
       gltf.scene.traverse((o) => {
@@ -625,6 +630,15 @@
           o.userData.handle = x.handle || null; o.userData.dim = x.dim_mm || null;
           o.userData.nome = x.nome || null; o.userData.estimado = !!x.estimado;   // modelo do desenho de referência
           o.renderOrder = 1; this.pipe.push(o);
+        } else if (x.tipo === 'equipamento' || x.tipo === 'corte') {
+          // modelo do desenho de referência: equipamento (remoção futura) e linhas de corte, em cores fixas
+          o.geometry = BGU.toCreasedNormals(o.geometry, Math.PI / 6);
+          const det = /detalhe/.test((o.parent?.userData?.tipo ? o.parent : o).name || '');
+          o.material = new THREE.MeshStandardMaterial(x.tipo === 'corte'
+            ? { color: COR_CORTE, emissive: 0x40001f, metalness: 0.1, roughness: 0.5, side: THREE.DoubleSide }
+            : { color: det ? COR_EQUIP_DET : COR_EQUIP, metalness: 0.35, roughness: 0.5 });
+          Object.assign(o.userData, { fixo: true, tipo: x.tipo, nome: x.nome || '', fonte: x.fonte || '' });
+          o.renderOrder = 1; this.fixed.push(o);
         } else {
           o.material = this.ctxMat; o.renderOrder = 2; this.ctx.push(o);
         }
@@ -642,8 +656,13 @@
         const b = r.domElement.getBoundingClientRect();
         ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
         this.ray.setFromCamera(ndc, this.camera);
-        const hit = this.ray.intersectObjects(this.pipe.filter((m) => m.visible), false)[0];
-        if (hit && this.state) {
+        const hit = this.ray.intersectObjects([...this.pipe, ...this.fixed].filter((m) => m.visible), false)[0];
+        if (hit && hit.object.userData.fixo) {
+          const u = hit.object.userData;
+          tip.style.display = 'block'; tip.style.left = `${e.clientX - b.left + 14}px`; tip.style.top = `${e.clientY - b.top + 10}px`;
+          tip.innerHTML = `<b>${esc(u.nome)}</b><br><span class="dim">${esc(u.fonte)}</span>`;
+          r.domElement.style.cursor = '';
+        } else if (hit && this.state) {
           const o = hit.object; const t = o.userData.trecho;
           const u = o.userData;
           const peca = !u.handle ? '' : u.nome
@@ -686,7 +705,9 @@
       if (st.trechos?.length) {
         lg.innerHTML = `<div class="lg-head">${esc(st.fase || 'Montagem')} por trecho — cor = faixa de avanço do trecho</div>
           <div class="lg-trechos">${st.trechos.map((t) => `<span class="lg-tr" data-linha="${t.linha}"><i style="background:${t.cor}"></i>${esc(t.nome)} <b>${fmtPct(t.avanco)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}</span>`).join('')}
-          <span class="lg-tr"><i class="ghost"></i>fora dos trechos</span></div>
+          <span class="lg-tr"><i class="ghost"></i>fora dos trechos</span>
+          ${st.cortes ? `<span class="lg-tr"><i style="background:${hex(COR_CORTE)}"></i>linha de corte</span>` : ''}
+          ${st.equipamento ? `<span class="lg-tr"><i style="background:${hex(COR_EQUIP)}"></i>equipamento — remoção futura (esquemático)</span>` : ''}</div>
           <div class="lg-bands">${bands(new Set(st.trechos.map((t) => t.status)))}</div>`;
         lg.querySelectorAll('.lg-tr[data-linha]').forEach((s) => {
           s.addEventListener('mouseenter', () => this.highlight(Number(s.dataset.linha)));

@@ -220,7 +220,8 @@ def _model3d(proj: dict, fase: str, img: Path | None, st) -> list:
     if ref:
         est = [x["handle"] for x in ref.get("pecas_tubulacao") or [] if x.get("estimado")]
         out.append(Paragraph(escape(
-            f"Trechos na cor da faixa de avanço de cada um; tubulação fora dos trechos em cinza. Modelo esquemático "
+            f"Trechos na cor da faixa de avanço de cada um; tubulação fora dos trechos em cinza claro; linhas de "
+            f"corte em magenta; equipamento a ser removido futuramente em lilás (esquemático). Modelo esquemático "
             f"montado com as cotas escritas no desenho {ref.get('desenho', '-')} ({ref.get('regiao', '-')}), "
             f"gerado em {ref.get('gerado_em', '-')}. " + " ".join(ref.get("avisos") or [])
             + (f" Peças estimadas (sem cota no desenho): {', '.join(est)}." if est else "")), st["caption"]))

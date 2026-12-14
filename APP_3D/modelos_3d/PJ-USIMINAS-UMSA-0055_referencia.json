@@ -1,7 +1,7 @@
 {
- "formato": "ref-1",
- "assinatura": "a87f1542f6726ffc",
- "gerado_em": "14/12/2026 14:19",
+ "formato": "ref-2",
+ "assinatura": "ac7c30d62496a9ba",
+ "gerado_em": "14/12/2026 16:25",
  "desenho": "ZU-8300-M-0001179 (isométrico)",
  "regiao": "LDG DN 1200 EL +8800, descida pela curva 4 até a EL +1500, equipamento e saída pela curva 5",
  "diametro_mm": 1200.0,
@@ -91,7 +91,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "item 4: curva gomada 90° DN 1200, 6 gomos",
    "estimado": false
@@ -115,7 +115,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "item 4: curva gomada 90° DN 1200, 6 gomos",
    "estimado": false
@@ -163,7 +163,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "item 5: curva gomada 90° DN 1200, 4 gomos",
    "estimado": true
@@ -184,9 +184,46 @@
  "avisos": [
   "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
   "Distância entre a entrada e a saída do equipamento NÃO cotada neste desenho: usada a do 0054 (5200 − 1500 = 3700 mm, mesma configuração de entrada lateral e saída superior), compatível com a proporção da folha. As peças R5, C3 e R6 estão nessa posição estimada.",
-  "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
-  "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída)."
+  "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+  "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída."
  ],
+ "equipamento": {
+  "nome": "Equipamento — remoção futura",
+  "fonte": "Forma do desenho de referência (corpo cilíndrico horizontal com face gradeada, sobre base). Sem cotas no desenho: tamanho definido pelas conexões de entrada e saída e pelo DN (esquemático).",
+  "esquematico": true,
+  "envelope_mm": {
+   "diametro": 5500,
+   "comprimento": 4900,
+   "eixo_el": 3050
+  }
+ },
+ "cortes": [
+  {
+   "numero": 1,
+   "peca": "C1",
+   "lado": "inicio",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001179 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 2,
+   "peca": "R4",
+   "lado": "fim",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001179 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 3,
+   "peca": "R5",
+   "lado": "inicio",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001179 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 4,
+   "peca": "C3",
+   "lado": "fim",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001179 (imagem enviada em 14/12/2026)"
+  }
+ ],
+ "raio_curva_esquematico_mm": 1200.0,
  "estimado": true,
- "tamanho_kb": 76
+ "tamanho_kb": 121
 }

@@ -1,7 +1,7 @@
 {
- "formato": "ref-1",
- "assinatura": "399a0d06780f35a6",
- "gerado_em": "14/12/2026 14:19",
+ "formato": "ref-2",
+ "assinatura": "18061497722001f7",
+ "gerado_em": "14/12/2026 16:25",
  "desenho": "ZU-8300-M-0001131 (isométrico 1/2)",
  "regiao": "subida da curva 7 até o reto BFG DN 1200 EL 8850, passando pelo equipamento (entrada e saída)",
  "diametro_mm": 1200.0,
@@ -83,7 +83,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "itens 3 e 5 da lista de materiais; sem trecho reto cotado entre elas",
    "estimado": false
@@ -107,7 +107,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "item 6: curva gomada 90° DN 1200, 6 gomos",
    "estimado": false
@@ -143,7 +143,7 @@
    "dim_mm": [
     1200.0,
     1200.0,
-    1200.0
+    1200
    ],
    "fonte": "item 5: curva gomada 90° DN 1200, 5 gomos",
    "estimado": false
@@ -163,9 +163,46 @@
  ],
  "avisos": [
   "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
-  "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
-  "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída)."
+  "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+  "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída."
  ],
+ "equipamento": {
+  "nome": "Equipamento — remoção futura",
+  "fonte": "Forma do desenho de referência (corpo cilíndrico horizontal com face gradeada, sobre base). Sem cotas no desenho: tamanho definido pelas conexões de entrada e saída e pelo DN (esquemático).",
+  "esquematico": true,
+  "envelope_mm": {
+   "diametro": 4200,
+   "comprimento": 4900,
+   "eixo_el": 4750
+  }
+ },
+ "cortes": [
+  {
+   "numero": 1,
+   "peca": "C1",
+   "lado": "inicio",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001131 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 2,
+   "peca": "R3",
+   "lado": "fim",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001131 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 3,
+   "peca": "R4",
+   "lado": "inicio",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001131 (imagem enviada em 14/12/2026)"
+  },
+  {
+   "numero": 4,
+   "peca": "C3",
+   "lado": "fim",
+   "fonte": "Linha de corte marcada pelo usuário sobre o desenho ZU-8300-M-0001131 (imagem enviada em 14/12/2026)"
+  }
+ ],
+ "raio_curva_esquematico_mm": 1200.0,
  "estimado": false,
- "tamanho_kb": 74
+ "tamanho_kb": 131
 }

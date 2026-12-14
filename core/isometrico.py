@@ -5,9 +5,11 @@ Os desenhos de referência são digitalizações (PDF de imagem, sem escala). O 
     * as COTAS escritas no desenho (comprimentos e elevações);
     * os ÂNGULOS das curvas da LISTA DE MATERIAIS do desenho;
     * as DIREÇÕES dos eixos do isométrico (A: diagonal para baixo-direita, B: diagonal para cima-direita).
-Nada é medido na imagem. O raio das curvas gomadas não está no desenho: cada curva é desenhada como
-uma esfera no vértice (representação esquemática). Medida sem cota no desenho fica marcada como
-"estimada", com a origem da estimativa, e aparece no painel.
+Nada é medido na imagem. O raio das curvas gomadas não está no desenho: as curvas são desenhadas com
+raio esquemático de 1 x DN. O equipamento (a ser removido futuramente) também não tem cotas: aparece com
+a forma do desenho (corpo cilíndrico com face gradeada, sobre base) e tamanho definido pelas conexões.
+As linhas de corte marcadas pelo usuário aparecem como anéis. Medida sem cota no desenho fica marcada
+como "estimada", com a origem da estimativa, e aparece no painel.
 
 Eixos do modelo (mm): X = eixo A do isométrico, Y = eixo B, Z = elevação (EL do desenho).
 """
@@ -27,7 +29,10 @@ from .modelo3d import _GlbWriter
 
 log = logging.getLogger("pipetrack.isometrico")
 
-FORMATO = "ref-1"
+FORMATO = "ref-2"
+# Raio das curvas: NÃO cotado nos desenhos. Valor ESQUEMÁTICO (1 x DN) só para desenhar a curva.
+R_CURVA = 1.0
+CORTE_FONTE = "Linha de corte marcada pelo usuário sobre o desenho {d} (imagem enviada em 14/12/2026)"
 S45 = 4000 * math.sin(math.radians(45))          # projeção da perna inclinada de 4000 a 45°
 
 # -----------------------------------------------------------------------------
@@ -61,10 +66,14 @@ ROTAS: dict[str, dict] = {
             {"id": "C3", "tipo": "curva", "em": "P5", "nome": "Curva 5 (90°)", "fonte": "item 5: curva gomada 90° DN 1200, 5 gomos"},
             {"id": "R5", "tipo": "reto", "de": "P5", "ate": "PF", "nome": "Reto BFG DN 1200 EL 8850 (cota 3200)", "fonte": "cota 3200"},
         ],
+        "cortes": [(pid, lado, CORTE_FONTE.format(d="ZU-8300-M-0001131"))
+                   for pid, lado in (("C1", "inicio"), ("R3", "fim"), ("R4", "inicio"), ("C3", "fim"))],
+        "equipamento": {"entrada": "PE", "saida": "PS", "peca_entrada": "R3"},
         "avisos": [
             "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
-            "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
-            "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída).",
+            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+            "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face "
+            "gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída.",
         ],
     },
     "PJ-USIMINAS-UMSA-0055": {
@@ -100,13 +109,17 @@ ROTAS: dict[str, dict] = {
             {"id": "R6", "tipo": "reto", "de": "P5", "ate": "PF", "nome": "Reto LDG EL +8800 (cota 8200)", "fonte": "cota 8200",
              "estimado": True},
         ],
+        "cortes": [(pid, lado, CORTE_FONTE.format(d="ZU-8300-M-0001179"))
+                   for pid, lado in (("C1", "inicio"), ("R4", "fim"), ("R5", "inicio"), ("C3", "fim"))],
+        "equipamento": {"entrada": "PE", "saida": "PS", "peca_entrada": "R4"},
         "avisos": [
             "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
             "Distância entre a entrada e a saída do equipamento NÃO cotada neste desenho: usada a do 0054 "
             "(5200 − 1500 = 3700 mm, mesma configuração de entrada lateral e saída superior), compatível com a "
             "proporção da folha. As peças R5, C3 e R6 estão nessa posição estimada.",
-            "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
-            "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída).",
+            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+            "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face "
+            "gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída.",
         ],
     },
 }
@@ -131,6 +144,40 @@ def _cilindro(p0, p1, r, n=40):
     return pos, np.array(idx)
 
 
+def _varrer(centros, tangentes, r, n=48):
+    """Tubo varrido ao longo de um caminho (curva): anéis perpendiculares à tangente, sem tampas."""
+    centros = [np.asarray(c, float) for c in centros]; tangentes = [np.asarray(t, float) for t in tangentes]
+    t0 = tangentes[0] / np.linalg.norm(tangentes[0])
+    a = np.array([1.0, 0, 0]) if abs(t0[0]) < 0.9 else np.array([0, 1.0, 0])
+    u = np.cross(t0, a); u /= np.linalg.norm(u)
+    ang = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    rings = []
+    for c, t in zip(centros, tangentes):
+        t = t / np.linalg.norm(t)
+        u = u - np.dot(u, t) * t; u /= np.linalg.norm(u)          # transporte paralelo do referencial
+        v = np.cross(t, u)
+        rings.append(c + r * (np.outer(np.cos(ang), u) + np.outer(np.sin(ang), v)))
+    pos = np.vstack(rings)
+    idx = []
+    for k in range(len(rings) - 1):
+        o0, o1 = k * n, (k + 1) * n
+        for i in range(n):
+            j = (i + 1) % n
+            idx += [o0 + i, o0 + j, o1 + i, o0 + j, o1 + j, o1 + i]
+    return pos, np.array(idx)
+
+
+def _caixa_orient(c, ex, ey, ez, h):
+    """Caixa centrada em c com eixos ex, ey, ez (unitários, ortogonais, mão direita) e meias medidas h."""
+    c = np.asarray(c, float); E = [np.asarray(e, float) for e in (ex, ey, ez)]
+    pos = np.array([c + sx * h[0] * E[0] + sy * h[1] * E[1] + sz * h[2] * E[2]
+                    for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)])
+    # mesma ordem de vértices de _caixa: (x0,y0),(x1,y0),(x1,y1),(x0,y1) em z0 e z1
+    pos = pos[[0, 1, 3, 2, 4, 5, 7, 6]]
+    _p, idx = _caixa((0, 0, 0), (1, 1, 1))
+    return pos, idx
+
+
 def _esfera(c, r, nu=40, nv=20):
     c = np.asarray(c, float)
     th = np.linspace(0, np.pi, nv + 1); ph = np.linspace(0, 2 * np.pi, nu, endpoint=False)
@@ -149,6 +196,59 @@ def _caixa(mn, mx):
                     [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], float)
     idx = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
     return pos, np.array(idx)
+
+
+def _equipamento(w, rota, pts, ends, D, to_gltf) -> dict:
+    """Equipamento a ser removido futuramente — representação ESQUEMÁTICA.
+
+    Forma tirada do desenho de referência: corpo cilíndrico horizontal, com a face voltada para a entrada
+    gradeada, apoiado numa base. O desenho não cota o equipamento; o envelope é definido só pelas conexões:
+      * eixo do corpo na direção do tubo de entrada; face frontal no ponto de entrada;
+      * topo do corpo na elevação da saída (o tubo de saída nasce no topo);
+      * fundo um DN abaixo da entrada (o bocal de entrada cabe na face);
+      * comprimento até um DN além do eixo da saída.
+    """
+    eq = rota["equipamento"]
+    r = D / 2
+    pe, ps = pts[eq["entrada"]], pts[eq["saida"]]
+    ax = ends[eq["peca_entrada"]][1][1]                         # direção do tubo de entrada
+    ax = ax / np.linalg.norm(ax)
+    up = np.array([0, 0, 1.0])
+    lat = np.cross(ax, up); lat /= np.linalg.norm(lat)
+    topo, fundo = ps[2], pe[2] - D
+    Rb = (topo - fundo) / 2
+    zc = (topo + fundo) / 2
+    comp = float(np.dot(ps - pe, ax)) + D
+    frente = np.array([pe[0], pe[1], zc])                      # eixo do corpo alinhado com o bocal de entrada
+    tras = frente + ax * comp
+    corpo = w.material("equipamento", (0.45, 0.4, 0.7))
+    detalhe = w.material("equipamento_detalhe", (0.25, 0.22, 0.4))
+    prims_corpo, prims_det = [], []
+    prims_corpo.append(_cilindro(frente, tras, Rb, 64))
+    # face gradeada (como no desenho): aro e barras na face voltada para a entrada
+    Rg = 0.82 * Rb
+    prims_det.append(_cilindro(frente - ax * 60, frente, Rb * 1.02, 64))          # aro da face
+    for s in (-0.5, 0.0, 0.5):
+        hv = math.sqrt(max(Rg ** 2 - (s * Rg) ** 2, 0))
+        prims_det.append(_caixa_orient(frente - ax * 110 + lat * s * Rg, lat, ax, up, (45, 50, hv)))   # verticais
+        prims_det.append(_caixa_orient(frente - ax * 110 + up * s * Rg, lat, ax, up, (hv, 50, 45)))   # horizontais
+    # bocais com flange na entrada e na saída
+    prims_det.append(_cilindro(pe - ax * 160, pe - ax * 60, r * 1.3, 48))
+    prims_det.append(_cilindro(ps + up * 80, ps + up * 180, r * 1.3, 48))
+    # base: duas selas do piso (EL 0) até o eixo do corpo
+    for f in (0.2, 0.8):
+        c = frente + ax * comp * f
+        prims_det.append(_caixa_orient(np.array([c[0], c[1], zc / 2]), lat, ax, up, (Rb * 0.8, 150, zc / 2)))
+    fonte = ("Forma do desenho de referência (corpo cilíndrico horizontal com face gradeada, sobre base). "
+             "Sem cotas no desenho: tamanho definido pelas conexões de entrada e saída e pelo DN (esquemático).")
+    for nome, prims, m in (("corpo", prims_corpo, corpo), ("detalhes", prims_det, detalhe)):
+        gl = [w.primitive(to_gltf(pos), idx, m) for pos, idx in prims]
+        w.node(f"equipamento_{nome}", gl, {"id": "equipamento", "tipo": "equipamento", "handle": "EQ",
+                                           "nome": "Equipamento — remoção futura (esquemático)", "fonte": fonte})
+    allp = np.vstack([pos for pos, _i in prims_corpo + prims_det])
+    return {"nome": "Equipamento — remoção futura", "fonte": fonte, "esquematico": True,
+            "envelope_mm": {"diametro": round(2 * Rb), "comprimento": round(comp), "eixo_el": round(zc)},
+            "_min": allp.min(0), "_max": allp.max(0)}
 
 
 def _assinatura(rota: dict) -> str:
@@ -180,20 +280,69 @@ def build(code: str) -> dict:
 
     w = _GlbWriter()
     mat = w.material("tubulacao", (0.5, 0.5, 0.5))
+    unit = lambda v: v / np.linalg.norm(v)                                   # noqa: E731
+    retos = [p for p in rota["pecas"] if p["tipo"] == "reto"]
+
+    # curvas: raio ESQUEMÁTICO (o desenho não cota o raio); os retos são encurtados na tangente da curva
+    curvas = {}
+    for c in (p for p in rota["pecas"] if p["tipo"] == "curva"):
+        V = pts[c["em"]]
+        pin = next(p for p in retos if p["ate"] == c["em"])
+        pout = next(p for p in retos if p["de"] == c["em"])
+        d1, d2 = unit(V - pts[pin["de"]]), unit(pts[pout["ate"]] - V)
+        th = float(np.arccos(np.clip(np.dot(d1, d2), -1, 1)))
+        Rc = R_CURVA * D
+        t = Rc * math.tan(th / 2)
+        curvas[c["em"]] = {"d1": d1, "d2": d2, "th": th, "Rc": Rc, "t": t, "V": V}
+
+    ends = {}                                    # início/fim desenhados de cada peça: (ponto, direção)
     pecas = []
     for p in rota["pecas"]:
         if p["tipo"] == "reto":
-            pos, idx = _cilindro(pts[p["de"]], pts[p["ate"]], r)
-            L = round(_comprimento(rota, p))
-            dim = [D, D, L]
+            a, b = pts[p["de"]], pts[p["ate"]]
+            d = unit(b - a)
+            a2 = a + d * (curvas[p["de"]]["t"] if p["de"] in curvas else 0)
+            b2 = b - d * (curvas[p["ate"]]["t"] if p["ate"] in curvas else 0)
+            if np.dot(b2 - a2, d) <= 0:
+                raise ValueError(f"{code}: reto {p['id']} curto demais para o raio esquemático das curvas")
+            # saída do equipamento: o tubo entra um pouco no corpo (fecha a fresta da superfície curva)
+            a_vis = a2 - d * 0.25 * D if p["de"] == (rota.get("equipamento") or {}).get("saida") else a2
+            pos, idx = _cilindro(a_vis, b2, r, 48)
+            ends[p["id"]] = ((a2, d), (b2, d))
+            dim = [D, D, round(_comprimento(rota, p))]
         else:
-            pos, idx = _esfera(pts[p["em"]], r * 1.03)
-            dim = [D, D, D]
+            k = curvas[p["em"]]
+            n = unit(k["d2"] - np.dot(k["d2"], k["d1"]) * k["d1"])         # para o centro da curva
+            T1 = k["V"] - k["d1"] * k["t"]
+            O = T1 + n * k["Rc"]
+            fis = np.linspace(0, k["th"], max(16, int(math.degrees(k["th"]) / 4)))
+            cs = [O - k["Rc"] * (n * math.cos(f) - k["d1"] * math.sin(f)) for f in fis]
+            ts = [k["d1"] * math.cos(f) + n * math.sin(f) for f in fis]
+            pos, idx = _varrer(cs, ts, r, 48)
+            ends[p["id"]] = ((cs[0], k["d1"]), (cs[-1], k["d2"]))
+            dim = [D, D, round(k["Rc"])]
         extras = {"id": "tubulacao", "tipo": "tubulacao", "handle": p["id"], "nome": p["nome"], "dim_mm": dim,
                   "fonte": p["fonte"], "estimado": bool(p.get("estimado"))}
         w.node(f"peca_{p['id']}", [w.primitive(to_gltf(pos), idx, mat)], extras)
         pecas.append({"handle": p["id"], "nome": p["nome"], "tipo": p["tipo"], "dim_mm": dim, "fonte": p["fonte"],
                       "estimado": bool(p.get("estimado"))})
+
+    # linhas de corte marcadas pelo usuário: anel fino no limite das peças
+    mat_corte = w.material("corte", (0.8, 0.1, 0.5))
+    for n_corte, (pid, lado, fonte) in enumerate(rota.get("cortes", []), start=1):
+        c, d = ends[pid][0 if lado == "inicio" else 1]
+        pos, idx = _varrer([c - d * 60, c + d * 60], [d, d], r * 1.08, 48)        # cinta aberta (sem tampas)
+        w.node(f"corte_{n_corte}", [w.primitive(to_gltf(pos), idx, mat_corte)],
+               {"id": "corte", "tipo": "corte", "handle": f"Corte {n_corte}", "nome": f"Linha de corte {n_corte}",
+                "fonte": fonte})
+
+    eq = rota.get("equipamento")
+    equip_meta = _equipamento(w, rota, pts, ends, D, to_gltf) if eq else None
+
+    if equip_meta:
+        mn, mx = np.minimum(mn, equip_meta["_min"]), np.maximum(mx, equip_meta["_max"])
+        equip_meta = {k: v for k, v in equip_meta.items() if not k.startswith("_")}
+
     # piso na EL 0 (referência das elevações do desenho), só como contexto
     m = 1500
     pos, idx = _caixa((mn[0] - m, mn[1] - m, -30), (mx[0] + m, mx[1] + m, 0))
@@ -206,7 +355,10 @@ def build(code: str) -> dict:
         "formato": FORMATO, "assinatura": _assinatura(rota), "gerado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "desenho": rota["desenho"], "regiao": rota["regiao"], "diametro_mm": D,
         "pontos": {k: {"mm": [round(float(x)) for x in v[0]], "fonte": v[1]} for k, v in rota["pontos"].items()},
-        "pecas_tubulacao": pecas, "avisos": rota["avisos"],
+        "pecas_tubulacao": pecas, "avisos": rota["avisos"], "equipamento": equip_meta,
+        "cortes": [{"numero": i, "peca": pid, "lado": lado, "fonte": f}
+                   for i, (pid, lado, f) in enumerate(rota.get("cortes", []), start=1)],
+        "raio_curva_esquematico_mm": R_CURVA * D,
         "estimado": any(p.get("estimado") for p in rota["pecas"]),
         "tamanho_kb": round(glb.stat().st_size / 1024),
     }
@@ -246,4 +398,5 @@ def status(code: str) -> dict:
     return {"disponivel": True, "url": f"/modelos3d/referencia/{code}.glb?v={int(glb.stat().st_mtime)}",
             "por_peca": True, "origem": "referencia", "desenho": meta["desenho"], "regiao": meta["regiao"],
             "gerado_em": meta["gerado_em"], "pecas_tubulacao": meta["pecas_tubulacao"], "avisos": meta["avisos"],
-            "estimado": meta.get("estimado", False)}
+            "estimado": meta.get("estimado", False), "equipamento": meta.get("equipamento"),
+            "cortes": len(meta.get("cortes") or [])}

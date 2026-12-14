@@ -231,9 +231,18 @@ Cada trecho é acompanhado em três passos: **Marcação, Corte e Retirada**. Os
 
 Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre ela no 3D. Os retos antes do primeiro corte e depois do último aparecem em cinza, como contexto.
 
+**O que aparece no 3D:**
+- Os trechos, cada um na cor da sua faixa de avanço.
+- As **4 linhas de corte** marcadas pelo usuário, como anéis magenta no limite das peças.
+- O **equipamento a ser removido futuramente**, em lilás.
+
 **Limitações, mostradas no painel e no PDF:**
-- O raio das curvas gomadas não está no desenho: as curvas aparecem como esferas nos vértices.
-- O corpo do equipamento não tem dimensões no desenho e não é desenhado; fica só o vão entre a entrada e a saída.
+- O raio das curvas gomadas não está no desenho: as curvas são desenhadas com raio **esquemático** de 1 × DN.
+- O equipamento não tem dimensões no desenho e é **esquemático**. A forma é a do desenho: corpo cilíndrico horizontal, face gradeada voltada para a entrada, sobre base. O tamanho vem só das conexões:
+  - face frontal no ponto de entrada;
+  - topo na elevação da saída;
+  - fundo um DN abaixo da entrada;
+  - comprimento até um DN além da saída.
 - **0055:** a distância entre a entrada e a saída do equipamento **não está cotada**. Foi usada a do 0054 (5200 − 1500 = 3700 mm). Por isso R5, C3 e R6 estão marcados como **estimados** (com `*` no painel). Com a cota real, corrija o ponto `PS`/`P5`/`PF` do 0055 em `ROTAS`; o modelo é gerado de novo sozinho ao abrir o app.
 
 **No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
