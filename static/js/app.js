@@ -210,8 +210,13 @@
       const av = previewAv(ek(p), i); const s = statusOf(av);
       return { nome: i.item, linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[ek(p)]?.[i.linha] };
     });
+    // avanço da fase com o que foi lançado e ainda não salvo (mesma conta do servidor: média simples dos itens);
+    // é a cor da tubulação quando os trechos não têm peças ligadas no modelo (ex.: 0056 na desmontagem)
+    const vals = f.itens_lista.map((i) => (i.tipo === 'trecho' ? previewAv(ek(p), i) : i.avanco)).filter(isNum);
+    const av = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : f.avanco;
+    const sf = isNum(av) ? statusOf(av) : { cor: f.cor, rotulo: f.status_rotulo };
     const m = modelOf(p);
-    return { cor: f.cor, avanco: f.avanco, status: f.status_rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos,
+    return { cor: sf.cor, avanco: av, status: sf.rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos,
       equipamento: !!m.equipamento, cortes: m.cortes || 0 };
   }
 
