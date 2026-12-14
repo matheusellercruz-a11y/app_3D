@@ -89,6 +89,15 @@ SEMENTE_TRECHOS = [
     {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 1 - curva", "pecas": "1773F, 17733, 17736"},
     {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 2 - reto", "pecas": "17743"},
     {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 3 - curva", "pecas": "1DADF, 1DADC, 1DAE7"},
+    # 0056: linhas de corte marcadas em 14/12/2026. De baixo para cima: início da redução (104C6) |
+    # curva inferior | reto inclinado | curva superior | flange 32657. O ramal DN500 (1265F, 12677,
+    # 1266E) foi separado na junção com o tubo principal e fica fora dos trechos, como as pontas.
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - curva", "pecas": "104C2, 104BA, 12631",
+     "fonte": TRECHO_FONTE.replace("11/12/2026", "14/12/2026")},
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 2 - reto", "pecas": "32DAC, 10416",
+     "fonte": TRECHO_FONTE.replace("11/12/2026", "14/12/2026")},
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 3 - curva", "pecas": "12627, 103F4, 32657",
+     "fonte": TRECHO_FONTE.replace("11/12/2026", "14/12/2026")},
 ]
 # Atividades de cada trecho (pedido do usuário). Sem pesos informados: pesos iguais (editáveis na aba).
 DEFAULT_ATIVIDADES = [("Posicionamento", 1.0), ("Ajuste", 1.0), ("Solda", 1.0)]
@@ -175,7 +184,7 @@ def _add_trecho_sheets(wb) -> None:
     """Abas Trechos, Atividades e Historico (montagem por trecho)."""
     dates_inputs = {k for k, _l in DATE_COLS} | {"observacao"}
     tcols = trecho_cols(DEFAULT_ATIVIDADES)
-    rows = [{**t, "fonte": TRECHO_FONTE, **{f"etapa:{i}": 0 for i in range(len(DEFAULT_ATIVIDADES))}}
+    rows = [{"fonte": TRECHO_FONTE, **t, **{f"etapa:{i}": 0 for i in range(len(DEFAULT_ATIVIDADES))}}
             for t in SEMENTE_TRECHOS]
     pos = wb.sheetnames.index("Montagem") + 1 if "Montagem" in wb.sheetnames else len(wb.sheetnames)
     ws = wb.create_sheet("Trechos", pos)
@@ -600,26 +609,68 @@ def save_trechos(path: Path, code: str, updates: list[dict], origem: str = "pain
         return changed
 
 
+def _projetos_sem_trecho(ws) -> set[str]:
+    """Projetos da semente que ainda não têm nenhuma linha na aba Trechos."""
+    idx, rows = _rows(ws)
+    c_proj = _col(idx, "Projeto")
+    presentes = {_txt(r[c_proj].value).upper() for r in rows} if c_proj is not None else set()
+    return {t["projeto"] for t in SEMENTE_TRECHOS} - presentes
+
+
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
     try:
-        return _sheet(wb, "Trechos") is None
+        ws = _sheet(wb, "Trechos")
+        return ws is None or bool(_projetos_sem_trecho(ws))
     finally:
         wb.close()
 
 
-def migrate(path: Path) -> bool:
-    """Acrescenta as abas Trechos/Atividades/Historico a uma planilha criada antes delas.
+def _append_trechos(ws, projetos: set[str]) -> int:
+    """Acrescenta à aba Trechos existente os trechos da semente dos projetos indicados (0% lançado)."""
+    from copy import copy
+    idx, rows = _rows(ws)
+    header = [_txt(c.value) for c in ws[1]]
+    modelo = rows[-1] if rows else None                     # copia o estilo da última linha preenchida
+    r = (rows[-1][0].row if rows else 1) + 1
+    n = 0
+    for t in SEMENTE_TRECHOS:
+        if t["projeto"] not in projetos:
+            continue
+        vals = {"projeto": t["projeto"], "trecho": t["trecho"], "peças do dwg (handle)": t["pecas"],
+                "fonte": t.get("fonte", TRECHO_FONTE)}
+        for j, h in enumerate(header, start=1):
+            hl = h.lower()
+            v = vals.get(hl, 0 if hl.endswith("(%)") else None)
+            c = ws.cell(r, j, v)
+            if modelo is not None and j <= len(modelo):
+                c._style = copy(modelo[j - 1]._style)
+        r += 1
+        n += 1
+    return n
 
+
+def migrate(path: Path) -> bool:
+    """Atualiza a planilha para os trechos de montagem da semente.
+
+    Cria as abas Trechos/Atividades/Historico se faltarem; numa aba Trechos já existente, acrescenta
+    apenas os trechos de projetos que ainda não têm nenhum (linhas existentes nunca são alteradas).
     As linhas da aba Montagem dos projetos que passam a ter trechos são retiradas somente se ainda
     estiverem como foram criadas (sem nenhum % ou data lançada).
     """
     from openpyxl import load_workbook
     wb = load_workbook(path)
-    if _sheet(wb, "Trechos") is not None:
-        return False
-    _add_trecho_sheets(wb)
+    ws_tr = _sheet(wb, "Trechos")
+    if ws_tr is None:
+        _add_trecho_sheets(wb)
+        log.info("Planilha de controle atualizada com as abas Trechos, Atividades e Historico.")
+    else:
+        novos = _projetos_sem_trecho(ws_tr)
+        if not novos:
+            return False
+        n = _append_trechos(ws_tr, novos)
+        log.info("Trechos de montagem acrescentados à planilha: %s (%d linhas).", ", ".join(sorted(novos)), n)
     com_trechos = {t["projeto"] for t in SEMENTE_TRECHOS}
     ws = _sheet(wb, "Montagem")
     if ws is not None:
@@ -632,7 +683,6 @@ def migrate(path: Path) -> bool:
             if proj in com_trechos and untouched:
                 ws.delete_rows(r[c_item].row)
     _save_atomic(wb, path)
-    log.info("Planilha de controle atualizada com as abas Trechos, Atividades e Historico.")
     return True
 
 

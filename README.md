@@ -171,7 +171,7 @@ Para editar, abra a planilha na pasta, altere e **salve**: o painel percebe a mu
 
 ## 5b. Montagem por trecho (lançamento no painel)
 
-Os **trechos de montagem** foram marcados pelo usuário sobre o modelo 3D (11/12/2026), entre as linhas de corte. Cada trecho corresponde às peças do DWG entre essas linhas; os limites das peças coincidem com as linhas marcadas.
+Os **trechos de montagem** foram marcados pelo usuário sobre o modelo 3D, entre as linhas de corte: 0054 e 0055 em 11/12/2026, 0056 em 14/12/2026. Cada trecho corresponde às peças do DWG entre essas linhas; os limites das peças coincidem com as linhas marcadas.
 
 | Projeto | Trecho | Peças do DWG (handle) |
 |---|---|---|
@@ -181,6 +181,11 @@ Os **trechos de montagem** foram marcados pelo usuário sobre o modelo 3D (11/12
 | 0055 | Trecho 1 - curva | 1773F + 17733 + 17736 (carretel 604 + curva + carretel 604) |
 | 0055 | Trecho 2 - reto | 17743 (reto 3.700 mm) |
 | 0055 | Trecho 3 - curva | 1DADF + 1DADC + 1DAE7 (carretel 604 + curva + carretel 604) |
+| 0056 | Trecho 1 - curva | 104C2 + 104BA + 12631 (anel 143 + carretel 299 + curva inferior), até o início da redução 104C6 |
+| 0056 | Trecho 2 - reto | 32DAC + 10416 (dois retos inclinados) |
+| 0056 | Trecho 3 - curva | 12627 + 103F4 + 32657 (curva superior + carretel 840 + flange), até a peça 32653 |
+
+No 0056 ficam **fora dos trechos**: a redução da ponta inferior (104C6, 104BE), a ponta superior depois do flange (32653) e o ramal DN500 (1265F, 12677, 1266E). A marca pequena do usuário separa o ramal na junção com o tubo principal.
 
 **Atividades de cada trecho:** Posicionamento, Ajuste e Solda. O avanço do trecho é a média ponderada das três, com os pesos da aba **Atividades**. Como nenhum peso foi informado, os três valem igual.
 
@@ -196,11 +201,19 @@ Os **trechos de montagem** foram marcados pelo usuário sobre o modelo 3D (11/12
 
 **Na planilha:** a planilha precisa estar **fechada no Excel** para salvar pelo painel; se estiver aberta, o painel avisa. O avanço também pode ser lançado direto na aba Trechos.
 
-**Cálculo:** o avanço de montagem do projeto é a média simples dos trechos. Projetos sem trechos (hoje, o 0056) continuam usando a aba **Montagem**, com as etapas.
+**Cálculo:** o avanço de montagem do projeto é a média simples dos trechos. Um projeto novo, sem trechos na aba Trechos, usa a aba **Montagem**, com as etapas.
+
+**Trechos novos no código:** ao abrir, o app acrescenta à aba Trechos os trechos da semente (`core/controle.py`, `SEMENTE_TRECHOS`) de projetos que ainda não têm nenhum. Antes, faz backup da planilha em `uploads\backup`. Linhas existentes nunca são alteradas.
 
 **Cores no 3D (fase Montagem):** cada trecho fica na cor da faixa do seu próprio avanço. As peças fora dos trechos ficam translúcidas.
 
 **Novo trecho:** acrescente uma linha na aba Trechos com o projeto, o nome e as peças do DWG. O código de cada peça aparece ao passar o mouse sobre a tubulação no 3D.
+
+## 5c. Tema claro ou escuro
+
+O botão **Tema claro / Tema escuro**, no topo, alterna a aparência do painel e do modelo 3D. A escolha fica guardada no navegador. As cores das faixas de avanço são as mesmas nos dois temas, e o relatório PDF não muda.
+
+---
 
 ## 5a. Modelo 3D
 

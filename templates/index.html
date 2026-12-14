@@ -7,6 +7,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/static/imagens/marca/favicon_32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/static/imagens/marca/favicon_64.png">
   <meta name="theme-color" content="#1B1B1B">
+  <script>/* tema salvo (claro/escuro) aplicado antes de desenhar a página */
+    try { if (localStorage.getItem('pt-tema') === 'light') { document.documentElement.setAttribute('data-bs-theme', 'light');
+      document.querySelector('meta[name=theme-color]').setAttribute('content', '#FFFFFF'); } } catch (e) {}</script>
   <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v={{ cache_bust }}">
@@ -38,6 +41,9 @@
   </div>
 
   <div class="header-actions">
+    <button class="btn btn-sm btn-ghost" id="btnTema" type="button" title="Alternar entre tema claro e escuro" aria-label="Alternar entre tema claro e escuro">
+      <i class="bi bi-sun"></i><span class="d-none d-xl-inline"> Tema claro</span>
+    </button>
     <button class="btn btn-sm btn-ghost" id="btnReload" title="Reler a planilha e os desenhos agora">
       <i class="bi bi-arrow-repeat"></i><span class="d-none d-xl-inline"> Atualizar</span>
     </button>

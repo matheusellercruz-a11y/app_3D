@@ -579,11 +579,11 @@
       const box = this.el.querySelector('.v3d-canvas');
       const r = this.renderer = new THREE.WebGLRenderer({ antialias: true });
       r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      r.setClearColor(0x16181b);
+      r.setClearColor(cores3d().fundo);
       box.appendChild(r.domElement);
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2000);
-      this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3d44, 1.6));
+      this.hemi = new THREE.HemisphereLight(0xffffff, cores3d().chao, 1.6); this.scene.add(this.hemi);
       const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 50, 20); this.scene.add(sun);
       const fill = new THREE.DirectionalLight(0xffffff, 0.5); fill.position.set(-30, 20, -25); this.scene.add(fill);
       this.controls = new OrbitControls(this.camera, r.domElement);
@@ -611,10 +611,7 @@
       this.bbPipe = new THREE.Box3();
       this.pipe.forEach((m) => this.bbPipe.expandByObject(m));
       if (this.bbPipe.isEmpty()) this.bbPipe.copy(this.bbAll);
-      const size = this.bbAll.getSize(new THREE.Vector3());
-      const grid = new THREE.GridHelper(Math.ceil(Math.max(size.x, size.z) * 1.4), Math.ceil(Math.max(size.x, size.z) * 1.4), 0x3a3d44, 0x2a2c31);
-      grid.position.set(this.bbAll.getCenter(new THREE.Vector3()).x, this.bbAll.min.y - 0.01, this.bbAll.getCenter(new THREE.Vector3()).z);
-      this.scene.add(grid);
+      this.makeGrid();
 
       // dica ao passar sobre a tubulação
       this.ray = new THREE.Raycaster(); const ndc = new THREE.Vector2(); const tip = this.el.querySelector('.v3d-tip');
@@ -678,6 +675,25 @@
 
     highlight(linha) { this.hl = linha; this.applyState(); }
 
+    /* grade do piso nas cores do tema */
+    makeGrid() {
+      const T = this.T; const c = cores3d();
+      if (this.grid) { this.scene.remove(this.grid); this.grid.geometry.dispose(); this.grid.material.dispose(); }
+      const size = this.bbAll.getSize(new T.Vector3()); const n = Math.ceil(Math.max(size.x, size.z) * 1.4);
+      this.grid = new T.GridHelper(n, n, c.grade1, c.grade2);
+      const ctr = this.bbAll.getCenter(new T.Vector3());
+      this.grid.position.set(ctr.x, this.bbAll.min.y - 0.01, ctr.z);
+      this.scene.add(this.grid);
+    }
+
+    /* troca de tema claro/escuro sem recarregar o modelo */
+    applyTheme() {
+      if (!this.renderer || !this.scene) return;
+      this.renderer.setClearColor(cores3d().fundo);
+      this.hemi?.groundColor.set(cores3d().chao);
+      this.makeGrid(); this.applyCtx(); this.applyState();
+    }
+
     applyState() {
       if (!this.pipeMat || !this.state) return;
       const st = this.state; const byHandle = new Map();
@@ -687,7 +703,7 @@
         const t = this.byTrecho ? byHandle.get(m.userData.handle) || null : null;
         const mat = m.material; m.userData.trecho = t;
         if (this.byTrecho && !t) {                       // peça fora dos trechos: translúcida
-          mat.color.set(0xd5dae0); mat.transparent = true; mat.opacity = 0.3; mat.depthWrite = false;
+          mat.color.set(cores3d().fora); mat.transparent = true; mat.opacity = cores3d().foraOp; mat.depthWrite = false;
         } else {
           mat.color.set(t ? t.cor : st.cor); mat.transparent = false; mat.opacity = 1; mat.depthWrite = true;
         }
@@ -702,7 +718,7 @@
       const m = this.ctxMode;
       this.ctx.forEach((o) => { o.visible = m !== 'oculto'; });
       this.ctxMat.transparent = m === 'transp'; this.ctxMat.opacity = m === 'transp' ? 0.22 : 1;
-      this.ctxMat.depthWrite = m !== 'transp'; this.ctxMat.color.set(m === 'transp' ? 0x9ea6b0 : 0x6f7782);
+      this.ctxMat.depthWrite = m !== 'transp'; this.ctxMat.color.set(m === 'transp' ? cores3d().ctx : cores3d().ctxSolido);
       this.ctxMat.needsUpdate = true;
       this.draw();
     }
@@ -751,7 +767,7 @@
       this.camera.aspect = 1800 / 1100; this.camera.updateProjectionMatrix();
       r.render(this.scene, this.camera);
       const url = r.domElement.toDataURL('image/png');
-      r.setClearColor(0x16181b); r.setPixelRatio(pr); this.resize();
+      r.setClearColor(cores3d().fundo); r.setPixelRatio(pr); this.resize();
       return url;
     }
 
@@ -763,6 +779,28 @@
       this.renderer?.dispose(); this.renderer?.forceContextLoss?.();
       this.el.remove();
     }
+  }
+
+  /* ---------------------------------------------------------------- tema claro / escuro */
+  // Cores da cena 3D por tema. As cores das faixas de avanço (dados) são as mesmas nos dois temas.
+  const TEMA3D = {
+    dark: { fundo: 0x16181b, chao: 0x3a3d44, grade1: 0x3a3d44, grade2: 0x2a2c31, fora: 0xd5dae0, foraOp: 0.3, ctx: 0x9ea6b0, ctxSolido: 0x6f7782 },
+    light: { fundo: 0xe9ecf0, chao: 0x9aa1ab, grade1: 0xaeb6c0, grade2: 0xcfd4db, fora: 0x8f99a5, foraOp: 0.35, ctx: 0x7d8794, ctxSolido: 0x9aa3ad },
+  };
+  const temaAtual = () => (document.documentElement.getAttribute('data-bs-theme') === 'light' ? 'light' : 'dark');
+  function cores3d() { return TEMA3D[temaAtual()]; }
+  function syncTemaBtn() {
+    const claro = temaAtual() === 'light'; const b = $id('btnTema');
+    b.innerHTML = claro ? '<i class="bi bi-moon-stars"></i><span class="d-none d-xl-inline"> Tema escuro</span>'
+      : '<i class="bi bi-sun"></i><span class="d-none d-xl-inline"> Tema claro</span>';
+    b.setAttribute('aria-pressed', String(claro));
+  }
+  function setTema(t) {
+    document.documentElement.setAttribute('data-bs-theme', t);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#FFFFFF' : '#1B1B1B');
+    try { localStorage.setItem('pt-tema', t); } catch (e) { /* navegador sem armazenamento */ }
+    syncTemaBtn();
+    S.v3d.forEach((v) => v.applyTheme());
   }
 
   /* ---------------------------------------------------------------- planilha, relatório, lista */
@@ -846,6 +884,8 @@
     });
     $id('fProjeto').addEventListener('change', (e) => { S.projeto = e.target.value; render(); });
     $id('btnPdf').addEventListener('click', generatePdf);
+    syncTemaBtn();
+    $id('btnTema').addEventListener('click', () => setTema(temaAtual() === 'light' ? 'dark' : 'light'));
     $id('btnUpload').addEventListener('click', () => {
       $id('uploadFile').value = ''; $id('uploadMsg').textContent = '';
       bootstrap.Modal.getOrCreateInstance($id('uploadModal')).show();
