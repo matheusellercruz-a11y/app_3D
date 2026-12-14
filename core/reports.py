@@ -196,17 +196,36 @@ def _kpis(items: list[tuple[str, str]], st) -> Table:
     return t
 
 
+def _modelo_ref(proj: dict, fase: str) -> dict | None:
+    """Modelo do desenho de referência usado na desmontagem (None quando não há)."""
+    m = proj.get("modelo_ref") or {}
+    return m if fase == "desmontagem" and m.get("disponivel") else None
+
+
 def _model3d(proj: dict, fase: str, img: Path | None, st) -> list:
-    """Página com a imagem do modelo 3D (sólidos do DWG) capturada no painel na emissão."""
-    m = proj.get("modelo3d") or {}
+    """Página com a imagem do modelo 3D capturada no painel na emissão.
+
+    Montagem: sólidos do DWG. Desmontagem: modelo montado com as cotas do desenho de referência, quando houver.
+    """
+    ref = _modelo_ref(proj, fase)
+    m = ref or proj.get("modelo3d") or {}
     ph = proj["fases"][fase]
-    out = [PageBreak(), Paragraph(escape(f"{proj['codigo']} — modelo 3D do DWG"), st["h2"])]
+    titulo = "modelo 3D do desenho de referência" if ref else "modelo 3D do DWG"
+    out = [PageBreak(), Paragraph(escape(f"{proj['codigo']} — {titulo}"), st["h2"])]
     if not img:
         msg = ("Modelo 3D não incluído: o painel não estava com o modelo carregado na emissão."
                if m.get("disponivel") else "Modelo 3D ainda não gerado para este projeto.")
         return out + [Paragraph(escape(msg), st["warn"])]
-    tub = m.get("tubulacao") or {}
     out += _image(img, PAGE_H - 2 * MARGIN - 4.4 * cm)
+    if ref:
+        est = [x["handle"] for x in ref.get("pecas_tubulacao") or [] if x.get("estimado")]
+        out.append(Paragraph(escape(
+            f"Trechos na cor da faixa de avanço de cada um; tubulação fora dos trechos em cinza. Modelo esquemático "
+            f"montado com as cotas escritas no desenho {ref.get('desenho', '-')} ({ref.get('regiao', '-')}), "
+            f"gerado em {ref.get('gerado_em', '-')}. " + " ".join(ref.get("avisos") or [])
+            + (f" Peças estimadas (sem cota no desenho): {', '.join(est)}." if est else "")), st["caption"]))
+        return out
+    tub = m.get("tubulacao") or {}
     out.append(Paragraph(escape(
         f"Tubulação na cor da faixa de {C.PHASE_LABEL[fase].lower()}: {fmt_pct(ph['avanco'])} — {ph['status_rotulo']}. "
         f"Demais sólidos do DWG em cinza (contexto). Modelo gerado em {m.get('gerado_em', '-')} a partir de "
@@ -289,12 +308,13 @@ def _project_section(story, proj: dict, fase: str, st, img3d: Path | None = None
     if items:
         _band_cells(t, 10, [i["cor"] for i in items])
     story.append(t)
-    if fase == "montagem" and items:
+    if items:
         trechos = [i for i in items if i.get("tipo") == "trecho"]
-        if trechos:                                   # montagem por trecho: atividades lado a lado
+        if trechos:                                   # fase por trecho: atividades lado a lado
             acts = trechos[0]["atividades"]
             titulo = Paragraph("Avanço por trecho", st["h2"])
-            rows = [["Trecho", "Peças do DWG"] + [f"{a['nome']}\n(peso {fmt_num(a['peso'], 0)})" for a in acts]
+            pecas_h = "Peças do modelo" if _modelo_ref(proj, fase) else "Peças do DWG"
+            rows = [["Trecho", pecas_h] + [f"{a['nome']}\n(peso {fmt_num(a['peso'], 0)})" for a in acts]
                     + ["Avanço", "Status", ""]]
             for i in trechos:
                 rows.append([Paragraph(f"<b>{escape(i['item'])}</b>", st["cell"]),
@@ -307,7 +327,7 @@ def _project_section(story, proj: dict, fase: str, st, img3d: Path | None = None
                        align_right_from=2)
             _band_cells(t, len(rows[0]) - 1, [i["cor"] for i in trechos])
             story.append(KeepTogether([titulo, t]))     # título e tabela na mesma página
-        for i in [i for i in items if i.get("tipo") != "trecho"]:
+        for i in [i for i in items if fase == "montagem" and i.get("tipo") != "trecho"]:
             rows = [["Etapa da montagem", "Peso (%)", f"Lançado - {i['item']}"]]
             for a in i["atividades"]:
                 rows.append([a["nome"], fmt_num(a["peso"], 0), fmt_pct(a["valor"], 0) if a["valor"] is not None else "não lançado"])
@@ -401,8 +421,16 @@ def generate_pdf(payload: dict, fase: str, codes: list[str] | None = None,
     notes = [
         "Origem dos dados: somente os desenhos das pastas dos projetos e a planilha de controle "
         "(APP_3D/controle_avanco.xlsx). Os dados transcritos dos desenhos indicam a fonte (carimbo, nota ou folha).",
-        "Desmontagem: itens do plano de corte de cada projeto (Corte 1, Corte 2 e retirada do trecho); "
-        "o avanço de cada item é o percentual lançado na planilha.",
+        "Desmontagem por trecho (aba Trechos Desmontagem): trechos marcados pelo usuário entre as linhas de corte "
+        "sobre o desenho de referência; avanço do trecho = soma de (atividade x peso) / soma dos pesos, com os pesos "
+        "da aba Atividades Desmontagem: " + ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}"
+                                                       for e in ctl.get("atividades_trecho_desmontagem", [])) + ".",
+        "Desmontagem sem trechos (aba Desmontagem): itens do plano de corte (Corte 1, Corte 2 e retirada do "
+        "trecho); o avanço de cada item é o percentual lançado na planilha.",
+        "Modelo 3D da desmontagem: montado pelo app somente com as cotas escritas no desenho de referência, as "
+        "curvas da lista de material e as direções do isométrico (o desenho é escaneado e fora de escala). O raio "
+        "das curvas não é cotado (curvas como esferas) e o corpo do equipamento não é modelado; peças sem cota no "
+        "desenho são marcadas como estimadas.",
         "Montagem por trecho (aba Trechos): trechos marcados entre as linhas de corte e associados às peças do DWG; "
         "avanço do trecho = soma de (atividade x peso) / soma dos pesos, com os pesos da aba Atividades: "
         + ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}" for e in ctl.get("atividades_trecho", [])) + ".",

@@ -1,0 +1,192 @@
+{
+ "formato": "ref-1",
+ "assinatura": "a87f1542f6726ffc",
+ "gerado_em": "14/12/2026 14:19",
+ "desenho": "ZU-8300-M-0001179 (isométrico)",
+ "regiao": "LDG DN 1200 EL +8800, descida pela curva 4 até a EL +1500, equipamento e saída pela curva 5",
+ "diametro_mm": 1200.0,
+ "pontos": {
+  "PA": {
+   "mm": [
+    -2000,
+    0,
+    8800
+   ],
+   "fonte": "cota 2000 antes do vertical, no reto EL +8800 (contexto)"
+  },
+  "P4a": {
+   "mm": [
+    0,
+    0,
+    8800
+   ],
+   "fonte": "curva 4 superior: LDG DN 1200 EL +8800"
+  },
+  "P4b": {
+   "mm": [
+    0,
+    0,
+    1500
+   ],
+   "fonte": "curva 4 inferior: LDG DN 1200 EL +1500"
+  },
+  "PM": {
+   "mm": [
+    0,
+    2000,
+    1500
+   ],
+   "fonte": "cota 2000 no horizontal inferior"
+  },
+  "PE": {
+   "mm": [
+    0,
+    7500,
+    1500
+   ],
+   "fonte": "entrada do equipamento: cotas 2000 + 5500"
+  },
+  "PS": {
+   "mm": [
+    0,
+    11200,
+    5800
+   ],
+   "fonte": "saída do equipamento: cota vertical 3000 abaixo da EL +8800; posição ao longo do eixo B ESTIMADA (ver aviso)"
+  },
+  "P5": {
+   "mm": [
+    0,
+    11200,
+    8800
+   ],
+   "fonte": "curva 5: EL +8800 (posição ao longo do eixo B estimada)"
+  },
+  "PF": {
+   "mm": [
+    8200,
+    11200,
+    8800
+   ],
+   "fonte": "cota 8200 do reto EL +8800 (contexto)"
+  }
+ },
+ "pecas_tubulacao": [
+  {
+   "handle": "R1",
+   "nome": "Reto LDG EL +8800 (cota 2000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    2000
+   ],
+   "fonte": "cota 2000",
+   "estimado": false
+  },
+  {
+   "handle": "C1",
+   "nome": "Curva 4 superior (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "item 4: curva gomada 90° DN 1200, 6 gomos",
+   "estimado": false
+  },
+  {
+   "handle": "R2",
+   "nome": "Vertical EL +8800 a EL +1500 (7300)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    7300
+   ],
+   "fonte": "elevações EL +8800 e EL +1500 do desenho",
+   "estimado": false
+  },
+  {
+   "handle": "C2",
+   "nome": "Curva 4 inferior (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "item 4: curva gomada 90° DN 1200, 6 gomos",
+   "estimado": false
+  },
+  {
+   "handle": "R3",
+   "nome": "Horizontal EL +1500 (cota 2000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    2000
+   ],
+   "fonte": "cota 2000",
+   "estimado": false
+  },
+  {
+   "handle": "R4",
+   "nome": "Horizontal até a entrada do equipamento (cota 5500)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    5500
+   ],
+   "fonte": "cota 5500",
+   "estimado": false
+  },
+  {
+   "handle": "R5",
+   "nome": "Vertical da saída do equipamento (cota 3000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    3000
+   ],
+   "fonte": "cota 3000",
+   "estimado": true
+  },
+  {
+   "handle": "C3",
+   "nome": "Curva 5 (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "item 5: curva gomada 90° DN 1200, 4 gomos",
+   "estimado": true
+  },
+  {
+   "handle": "R6",
+   "nome": "Reto LDG EL +8800 (cota 8200)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    8200
+   ],
+   "fonte": "cota 8200",
+   "estimado": true
+  }
+ ],
+ "avisos": [
+  "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
+  "Distância entre a entrada e a saída do equipamento NÃO cotada neste desenho: usada a do 0054 (5200 − 1500 = 3700 mm, mesma configuração de entrada lateral e saída superior), compatível com a proporção da folha. As peças R5, C3 e R6 estão nessa posição estimada.",
+  "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
+  "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída)."
+ ],
+ "estimado": true,
+ "tamanho_kb": 76
+}

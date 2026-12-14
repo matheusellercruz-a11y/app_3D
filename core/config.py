@@ -69,7 +69,7 @@ RENDER_WIDTHS = (1600, 3600)
 # -----------------------------------------------------------------------------
 PHASES = [
     # chave          rótulo          origem do desenho
-    ("desmontagem", "Desmontagem", "Desenho de referência (trecho existente) e modelo 3D do DWG"),
+    ("desmontagem", "Desmontagem", "Desenho de referência (trecho existente), com modelo 3D montado das suas cotas"),
     ("montagem",    "Montagem",    "Projeto em DWG (modelo 3D e plotagem em PDF)"),
 ]
 PHASE_LABEL = {k: l for k, l, _ in PHASES}

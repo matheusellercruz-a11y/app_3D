@@ -129,7 +129,7 @@
     $id('kProjSub').textContent = `${withItems.length} com itens na aba ${label}`;
     const done = phs.reduce((a, f) => a + f.concluidos, 0); const tot = phs.reduce((a, f) => a + f.itens, 0);
     $id('kDone').innerHTML = `${fmt(done)} <small>de ${fmt(tot)}</small>`;
-    $id('kDoneSub').textContent = fase === 'desmontagem' ? 'Corte 1, Corte 2 e retirada do trecho' : 'trechos (posicionamento, ajuste e solda)';
+    $id('kDoneSub').textContent = fase === 'desmontagem' ? 'trechos (marcação, corte e retirada) e itens do plano de corte' : 'trechos (posicionamento, ajuste e solda)';
     $id('kPlan').textContent = fmtPct(plan);
     $id('kPlanSub').innerHTML = isNum(plan) ? desvioChip(av - plan) : 'informe Início Previsto e Data Prevista';
     const late = phs.reduce((a, f) => a + f.atrasados, 0);
@@ -180,7 +180,7 @@
       const el = host.querySelector(`[data-detail="${CSS.escape(p.codigo)}"]`);
       el.querySelectorAll('.vtab').forEach((b) => b.addEventListener('click', () => setVista(b.dataset.vista)));
       attach3d(el, p, fase);
-      if (fase === 'montagem') bindEditor(el, p);
+      bindEditor(el, p);
     });
     setVista(S.vista);
     // libera os modelos de projetos que saíram da tela
@@ -205,17 +205,18 @@
   /* ---------------------------------------------------------------- modelo 3D: situação e anexação */
   function v3dState(p) {
     const f = p.fases[S.fase];
-    // montagem com trechos: cada trecho na cor da sua faixa (inclui o que foi lançado e ainda não salvo)
-    const trechos = S.fase === 'montagem' ? trechosOf(p).map((i) => {
-      const av = previewAv(p.codigo, i); const s = statusOf(av);
-      return { nome: i.item, linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[p.codigo]?.[i.linha] };
-    }) : [];
+    // fase com trechos: cada trecho na cor da sua faixa (inclui o que foi lançado e ainda não salvo)
+    const trechos = trechosOf(p).map((i) => {
+      const av = previewAv(ek(p), i); const s = statusOf(av);
+      return { nome: i.item, linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[ek(p)]?.[i.linha] };
+    });
     return { cor: f.cor, avanco: f.avanco, status: f.status_rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos };
   }
 
   function attach3d(el, p, fase) {
     const host = el.querySelector('.v3d-host'); const info = el.querySelector('.v3d-info');
-    const m = p.modelo3d || {};
+    const m = modelOf(p, fase);
+    const ref = m.origem === 'referencia';
     const conv = m.estado === 'fila' || m.estado === 'convertendo';
     let note = '';
     if (m.disponivel && m.desatualizado) note = conv ? 'O DWG foi alterado: gerando o modelo de novo…' : 'O DWG foi alterado depois deste modelo.';
@@ -223,10 +224,17 @@
       let v = S.v3d.get(p.codigo);
       if (v && v.url !== m.url) { v.dispose(); S.v3d.delete(p.codigo); v = null; }
       if (!v) { v = new Viewer3D(p.codigo, m.url); S.v3d.set(p.codigo, v); }
-      v.onPick = (t) => { if (S.fase === 'montagem' && t) focusTrecho(p.codigo, t.linha); };
-      if (S.fase === 'montagem' && trechosOf(p).length && !m.por_peca) note = conv ? 'Gerando de novo o modelo com as peças separadas, para a cor por trecho…' : 'Modelo antigo: gere de novo para a cor por trecho.';
+      v.onPick = (t) => { if (t) focusTrecho(p.codigo, t.linha); };
+      if (trechosOf(p).length && !m.por_peca) note = conv ? 'Gerando de novo o modelo com as peças separadas, para a cor por trecho…' : 'Modelo antigo: gere de novo para a cor por trecho.';
       host.appendChild(v.el);
       v.setState(v3dState(p), note);
+      if (ref) {
+        const est = (m.pecas_tubulacao || []).filter((x) => x.estimado).map((x) => x.handle);
+        info.innerHTML = `<i class="bi bi-box"></i> Modelo esquemático montado com as cotas do desenho de referência <b>${esc(m.desenho || '')}</b> (${esc(m.regiao || '')}) · gerado em ${esc(m.gerado_em || '–')}
+          <br><i class="bi bi-exclamation-triangle text-warning"></i> ${(m.avisos || []).map(esc).join(' · ')}${est.length ? ` · <b>Estimado</b> (sem cota no desenho): ${esc(est.join(', '))}` : ''}`;
+        el.querySelectorAll('.btn-conv').forEach((b) => b.addEventListener('click', () => convert3d(p.codigo, b)));
+        return;
+      }
       const tub = m.tubulacao || {};
       info.innerHTML = `<i class="bi bi-box"></i> ${fmt(m.solidos)} sólidos 3D de <b>${esc(m.dwg?.arquivo || '')}</b> (modificado em ${esc(m.dwg?.modificado_em || '–')}) · modelo gerado em ${esc(m.gerado_em || '–')} pelo AutoCAD
         <br><i class="bi bi-bounding-box"></i> Tubulação: ${tub.encontrada ? `${esc((tub.layers || []).join(', '))} — ${fmt(tub.solidos)} sólidos` : '<b class="text-warning">não identificada</b>'} · <span class="dim">${esc(tub.regra || '')}</span>
@@ -268,7 +276,7 @@
     const f = p.fases[fase]; const items = f.itens_lista;
     if (!items.length) return `<div class="empty">Sem itens deste projeto na aba ${PHASE_LABEL[fase]} da planilha.</div>`;
     const rows = items.map((i) => `<tr title="${esc(i.observacao)}">
-      <td><span class="fw-semibold">${esc(i.item)}</span>${i.atrasado ? ' <i class="bi bi-clock-history text-danger" title="Data Prevista vencida"></i>' : ''}<div class="src" title="${esc(i.fonte)}">${esc(i.tipo === 'trecho' ? `Peças do DWG: ${i.pecas.join(', ')}` : i.fonte)}</div></td>
+      <td><span class="fw-semibold">${esc(i.item)}</span>${i.atrasado ? ' <i class="bi bi-clock-history text-danger" title="Data Prevista vencida"></i>' : ''}<div class="src" title="${esc(i.fonte)}">${esc(i.tipo === 'trecho' ? `${PECAS_TXT(p, fase)}: ${i.pecas.join(', ')}` : i.fonte)}</div></td>
       <td><div class="av-cell">${meter(i.avanco, i.cor)}<b>${fmtPct(i.avanco)}</b></div><div class="src">${statusBadge(i)}</div></td>
       <td class="num">${fmtDate(i.fim_prev)}<div class="src">${i.ini_prev ? `início ${fmtDate(i.ini_prev)}` : ''}</div></td>
       <td class="num">${fmtDate(i.fim_real)}<div class="src">${i.ini_real ? `início ${fmtDate(i.ini_real)}` : ''}</div></td>
@@ -291,14 +299,19 @@
     const b = S.data.faixas.find((f) => f.chave === k);
     return { chave: k, cor: b.cor, rotulo: b.rotulo };
   }
-  const trechosOf = (p) => p.fases.montagem.itens_lista.filter((i) => i.tipo === 'trecho');
-  const editVal = (code, i, a) => S.edits[code]?.[i.linha]?.[a.nome];
-  function previewAv(code, i) {
+  const trechosOf = (p, fase = S.fase) => p.fases[fase].itens_lista.filter((i) => i.tipo === 'trecho');
+  // alterações não salvas: por projeto e fase (montagem e desmontagem têm trechos diferentes)
+  const ek = (p, fase = S.fase) => `${p.codigo}|${fase}`;
+  const editVal = (k, i, a) => S.edits[k]?.[i.linha]?.[a.nome];
+  function previewAv(k, i) {
     const tw = i.atividades.reduce((s, a) => s + a.peso, 0);
     if (!tw) return 0;
-    return Math.round((i.atividades.reduce((s, a) => s + ((editVal(code, i, a) ?? a.valor) || 0) * a.peso, 0) / tw) * 10) / 10;
+    return Math.round((i.atividades.reduce((s, a) => s + ((editVal(k, i, a) ?? a.valor) || 0) * a.peso, 0) / tw) * 10) / 10;
   }
-  const nEdits = (code) => Object.values(S.edits[code] || {}).reduce((s, o) => s + Object.keys(o).length, 0);
+  const nEdits = (k) => Object.values(S.edits[k] || {}).reduce((s, o) => s + Object.keys(o).length, 0);
+  // modelo 3D exibido: na desmontagem, o montado das cotas do desenho de referência (quando houver)
+  const modelOf = (p, fase = S.fase) => (fase === 'desmontagem' && p.modelo_ref?.disponivel ? p.modelo_ref : p.modelo3d) || {};
+  const PECAS_TXT = (p, fase = S.fase) => (modelOf(p, fase).origem === 'referencia' ? 'Peças do modelo' : 'Peças do DWG');
 
   function trechoEditorHtml(p) {
     const items = trechosOf(p);
@@ -306,13 +319,18 @@
       return `<div class="te-none"><i class="bi bi-info-circle"></i> Trechos de montagem ainda não definidos para este projeto.
         Defina-os na aba <b>Trechos</b> da planilha (projeto, nome do trecho e peças do DWG). O código de cada peça aparece ao passar o mouse sobre a tubulação no modelo 3D.</div>`;
     }
-    const pecasModelo = new Map((p.modelo3d?.pecas_tubulacao || []).map((x) => [x.handle, x]));
+    const pecasModelo = new Map((modelOf(p).pecas_tubulacao || []).map((x) => [x.handle, x]));
     const pesos = items[0].atividades.map((a) => `${a.nome} ${fmt(a.peso, a.peso % 1 ? 1 : 0)}`).join(' · ');
     const cards = items.map((i) => {
-      const av = previewAv(p.codigo, i); const s = statusOf(av); const dirty = !!S.edits[p.codigo]?.[i.linha];
-      const pecas = i.pecas.map((h) => { const x = pecasModelo.get(h); return x ? `${h} <span class="dim">(${x.dim_mm.map((d) => fmt(d)).join(' × ')} mm)</span>` : `<span class="text-warning" title="Peça não encontrada no modelo 3D">${esc(h)} ⚠</span>`; }).join(', ');
+      const av = previewAv(ek(p), i); const s = statusOf(av); const dirty = !!S.edits[ek(p)]?.[i.linha];
+      const pecas = i.pecas.map((h) => {
+        const x = pecasModelo.get(h);
+        if (!x) return `<span class="text-warning" title="Peça não encontrada no modelo 3D">${esc(h)} ⚠</span>`;
+        if (x.nome) return `<span title="${esc(x.nome)}${x.fonte ? ` — ${esc(x.fonte)}` : ''}">${esc(h)}${x.estimado ? '<sup class="text-warning">*</sup>' : ''}</span>`;
+        return `${h} <span class="dim">(${x.dim_mm.map((d) => fmt(d)).join(' × ')} mm)</span>`;
+      }).join(', ');
       const acts = i.atividades.map((a) => {
-        const v = editVal(p.codigo, i, a) ?? a.valor ?? 0; const ch = editVal(p.codigo, i, a) !== undefined;
+        const v = editVal(ek(p), i, a) ?? a.valor ?? 0; const ch = editVal(ek(p), i, a) !== undefined;
         const id = `te-${p.codigo}-${i.linha}-${a.nome}`.replace(/[^\w-]/g, '_');
         return `<div class="te-act${ch ? ' changed' : ''}" data-ativ="${esc(a.nome)}">
           <label for="${id}">${esc(a.nome)}</label>
@@ -325,14 +343,14 @@
         <div class="te-head">
           <span class="te-swatch" style="background:${s.cor}"></span>
           <div class="min-w-0"><div class="te-name">${esc(i.item)}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}</div>
-            <div class="te-pecas">Peças do DWG: ${pecas || '–'}</div></div>
+            <div class="te-pecas">${PECAS_TXT(p)}: ${pecas || '–'}</div></div>
           <div class="te-av"><b>${fmtPct(av)}</b><span class="status-badge"><span class="dot" style="background:${s.cor}"></span>${esc(s.rotulo)}</span></div>
         </div>
         <div class="meter neutral te-meter"><span style="width:${clamp(av, 0, 100)}%;background:${s.cor}"></span></div>
         <div class="te-acts">${acts}</div>
       </div>`;
     }).join('');
-    const n = nEdits(p.codigo);
+    const n = nEdits(ek(p));
     return `<div class="te" data-te="${esc(p.codigo)}">
       <div class="te-cards">${cards}</div>
       <div class="te-foot">
@@ -346,17 +364,17 @@
   function bindEditor(el, p) {
     const te = el.querySelector('.te');
     if (!te) return;
-    const code = p.codigo;
+    const code = p.codigo; const key = ek(p); const fase = S.fase;
     const items = new Map(trechosOf(p).map((i) => [String(i.linha), i]));
     const refreshCard = (card) => {
-      const i = items.get(card.dataset.linha); const av = previewAv(code, i); const s = statusOf(av);
-      const dirty = !!S.edits[code]?.[i.linha];
+      const i = items.get(card.dataset.linha); const av = previewAv(key, i); const s = statusOf(av);
+      const dirty = !!S.edits[key]?.[i.linha];
       card.classList.toggle('dirty', dirty);
       card.querySelector('.te-swatch').style.background = s.cor;
       card.querySelector('.te-av').innerHTML = `<b>${fmtPct(av)}</b><span class="status-badge"><span class="dot" style="background:${s.cor}"></span>${esc(s.rotulo)}</span>`;
       const m = card.querySelector('.te-meter span'); m.style.width = `${clamp(av, 0, 100)}%`; m.style.background = s.cor;
       const nm = card.querySelector('.te-name'); nm.innerHTML = `${esc(i.item)}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}`;
-      const n = nEdits(code);
+      const n = nEdits(key);
       te.querySelector('.te-count').innerHTML = n ? `<i class="bi bi-pencil-square"></i> ${n} alteração(ões) não salva(s)` : '<i class="bi bi-check2"></i> Sem alterações';
       te.querySelector('.te-save').disabled = !n; te.querySelector('.te-discard').disabled = !n;
       S.v3d.get(code)?.setState(v3dState(p));
@@ -365,10 +383,10 @@
       const i = items.get(card.dataset.linha); const a = i.atividades.find((x) => x.nome === act.dataset.ativ);
       v = clamp(Math.round(Number(v) || 0), 0, 100);
       act.querySelector('input[type=range]').value = v; act.querySelector('input[type=number]').value = v;
-      S.edits[code] ||= {}; S.edits[code][i.linha] ||= {};
-      if (v === (a.valor ?? 0)) delete S.edits[code][i.linha][a.nome]; else S.edits[code][i.linha][a.nome] = v;
-      if (!Object.keys(S.edits[code][i.linha]).length) delete S.edits[code][i.linha];
-      act.classList.toggle('changed', S.edits[code]?.[i.linha]?.[a.nome] !== undefined);
+      S.edits[key] ||= {}; S.edits[key][i.linha] ||= {};
+      if (v === (a.valor ?? 0)) delete S.edits[key][i.linha][a.nome]; else S.edits[key][i.linha][a.nome] = v;
+      if (!Object.keys(S.edits[key][i.linha]).length) delete S.edits[key][i.linha];
+      act.classList.toggle('changed', S.edits[key]?.[i.linha]?.[a.nome] !== undefined);
       refreshCard(card);
     };
     te.querySelectorAll('.te-card').forEach((card) => {
@@ -380,13 +398,13 @@
       card.addEventListener('mouseenter', () => S.v3d.get(code)?.highlight(Number(card.dataset.linha)));
       card.addEventListener('mouseleave', () => S.v3d.get(code)?.highlight(null));
     });
-    te.querySelector('.te-discard').addEventListener('click', () => { delete S.edits[code]; render(); });
+    te.querySelector('.te-discard').addEventListener('click', () => { delete S.edits[key]; render(); });
     te.querySelector('.te-save').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget; btn.disabled = true;
-      const trechos = Object.entries(S.edits[code] || {}).map(([linha, valores]) => ({ linha: Number(linha), trecho: items.get(linha).item, valores }));
+      const trechos = Object.entries(S.edits[key] || {}).map(([linha, valores]) => ({ linha: Number(linha), trecho: items.get(linha).item, valores }));
       try {
-        const r = await api(`/api/trechos/${encodeURIComponent(code)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trechos }) });
-        delete S.edits[code];
+        const r = await api(`/api/trechos/${encodeURIComponent(code)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trechos, fase }) });
+        delete S.edits[key];
         S.data = r; S.versao = r.versao; render();
         toast(`${code}: ${r.gravados} valor(es) gravado(s) na planilha de controle.`, 'ok');
       } catch (e) { toast(e.message, 'err', 9000); btn.disabled = false; }
@@ -420,9 +438,13 @@
         <div class="dv-cap"></div>
       </div>` : `<div class="empty">${fase === 'desmontagem' ? 'Nenhum PDF na pasta DESENHO DE REFERÊNCIA.' : 'Nenhum PDF plotado do DWG na pasta do projeto.'}</div>`;
     const warn = p.avisos.length ? banner('warn', p.avisos.map(esc).join('<br>')) : '';
+    const ref = modelOf(p, fase).origem === 'referencia';
+    // editor de trechos: sempre na montagem; na desmontagem, quando o projeto tiver trechos de desmontagem
+    const editor = fase === 'montagem' || trechosOf(p, fase).length
+      ? `<h4 class="sub-h"><i class="bi bi-sliders"></i> Lançar avanço por trecho <span class="f">— ${fase === 'montagem' ? 'posicionamento, ajuste e solda' : 'marcação, corte e retirada'}</span></h4>${trechoEditorHtml(p)}` : '';
     return `<article class="card pt-card mb-3 detail" data-detail="${esc(p.codigo)}">
       <div class="card-header detail-head">
-        <div class="min-w-0"><div class="kicker">${esc(PHASE_LABEL[fase])} · ${esc(fase === 'desmontagem' ? 'desenho de referência e modelo 3D do DWG' : 'projeto em DWG')}</div>
+        <div class="min-w-0"><div class="kicker">${esc(PHASE_LABEL[fase])} · ${esc(fase === 'montagem' ? 'projeto em DWG' : ref ? 'desenho de referência e modelo 3D das suas cotas' : 'desenho de referência e modelo 3D do DWG')}</div>
           <h3>${esc(p.codigo)} <span class="rede">— ${esc(p.rede)}</span></h3>
           <div class="file"><i class="bi bi-file-earmark-pdf"></i> ${esc(src ? `${src.arquivo} · modificado em ${src.modificado_em}` : 'arquivo não encontrado')}${fase === 'montagem' && p.dwg ? ` · DWG ${esc(p.dwg.arquivo)} (${esc(p.dwg.modificado_em)})` : ''}</div></div>
         <div class="detail-hero"><div class="v">${fmtPct(f.avanco)}</div>${statusBadge(f)}</div>
@@ -432,15 +454,15 @@
         <div class="row g-3">
           <div class="col-xl-7">
             <div class="vtabs" role="tablist" aria-label="Visualização">
-              <button type="button" role="tab" class="vtab" data-vista="3d"><i class="bi bi-box"></i> Modelo 3D (DWG)</button>
+              <button type="button" role="tab" class="vtab" data-vista="3d"><i class="bi bi-box"></i> Modelo 3D (${ref ? 'desenho de referência' : 'DWG'})</button>
               <button type="button" role="tab" class="vtab" data-vista="pdf"><i class="bi bi-file-earmark-pdf"></i> ${fase === 'desmontagem' ? 'Desenho de referência' : 'Plotagem do DWG'} (PDF)</button>
             </div>
             <div class="vpane" data-pane="3d"><div class="v3d-host"></div><div class="v3d-info"></div></div>
             <div class="vpane" data-pane="pdf" hidden>${viewer}</div>
           </div>
           <div class="col-xl-5">
-            ${fase === 'montagem' ? `<h4 class="sub-h"><i class="bi bi-sliders"></i> Lançar avanço por trecho <span class="f">— posicionamento, ajuste e solda</span></h4>${trechoEditorHtml(p)}` : ''}
-            <h4 class="sub-h${fase === 'montagem' ? ' mt-3' : ''}">Dados do desenho</h4>${transcricaoHtml(p, fase)}
+            ${editor}
+            <h4 class="sub-h${editor ? ' mt-3' : ''}">Dados do desenho</h4>${transcricaoHtml(p, fase)}
             <h4 class="sub-h mt-3">Itens e avanço lançado</h4>${itemsHtml(p, fase)}
           </div>
         </div>
@@ -601,6 +623,7 @@
           o.geometry = BGU.toCreasedNormals(o.geometry, Math.PI / 6);    // tubo liso, arestas vivas
           o.material = this.pipeMat.clone();                              // uma cor por peça (trechos)
           o.userData.handle = x.handle || null; o.userData.dim = x.dim_mm || null;
+          o.userData.nome = x.nome || null; o.userData.estimado = !!x.estimado;   // modelo do desenho de referência
           o.renderOrder = 1; this.pipe.push(o);
         } else {
           o.material = this.ctxMat; o.renderOrder = 2; this.ctx.push(o);
@@ -622,10 +645,13 @@
         const hit = this.ray.intersectObjects(this.pipe.filter((m) => m.visible), false)[0];
         if (hit && this.state) {
           const o = hit.object; const t = o.userData.trecho;
-          const peca = o.userData.handle ? `<span class="dim">peça do DWG ${esc(o.userData.handle)}${o.userData.dim ? ` · ${o.userData.dim.map((d) => fmt(d)).join(' × ')} mm` : ''}</span>` : '';
+          const u = o.userData;
+          const peca = !u.handle ? '' : u.nome
+            ? `<span class="dim">peça ${esc(u.handle)} · ${esc(u.nome)}${u.estimado ? ' <b class="text-warning">(estimada)</b>' : ''}</span>`
+            : `<span class="dim">peça do DWG ${esc(u.handle)}${u.dim ? ` · ${u.dim.map((d) => fmt(d)).join(' × ')} mm` : ''}</span>`;
           tip.style.display = 'block'; tip.style.left = `${e.clientX - b.left + 14}px`; tip.style.top = `${e.clientY - b.top + 10}px`;
           tip.innerHTML = t ? `<b>${esc(t.nome)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}<br>${fmtPct(t.avanco)} — ${esc(t.status)}<br>${peca}<br><span class="dim">clique para lançar o avanço</span>`
-            : this.byTrecho ? `<b>Tubulação fora dos trechos de montagem</b><br>${peca}`
+            : this.byTrecho ? `<b>Tubulação fora dos trechos de ${esc((this.state.fase || '').toLowerCase())}</b><br>${peca}`
               : `<b>Tubulação</b> · ${esc(this.state.fase)}<br>${fmtPct(this.state.avanco)} — ${esc(this.state.status)}<br>${peca}`;
           r.domElement.style.cursor = t ? 'pointer' : '';
         } else { tip.style.display = 'none'; r.domElement.style.cursor = ''; }
@@ -658,7 +684,7 @@
       const bands = (on) => S.data.faixas.map((b) => `<span class="lg${on.has(b.rotulo) ? ' on' : ''}"><i style="background:${b.cor}"></i>${esc(b.rotulo)} <small>${esc(b.faixa)}</small></span>`).join('');
       const lg = this.el.querySelector('.v3d-legend');
       if (st.trechos?.length) {
-        lg.innerHTML = `<div class="lg-head">Montagem por trecho — cor = faixa de avanço do trecho</div>
+        lg.innerHTML = `<div class="lg-head">${esc(st.fase || 'Montagem')} por trecho — cor = faixa de avanço do trecho</div>
           <div class="lg-trechos">${st.trechos.map((t) => `<span class="lg-tr" data-linha="${t.linha}"><i style="background:${t.cor}"></i>${esc(t.nome)} <b>${fmtPct(t.avanco)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}</span>`).join('')}
           <span class="lg-tr"><i class="ghost"></i>fora dos trechos</span></div>
           <div class="lg-bands">${bands(new Set(st.trechos.map((t) => t.status)))}</div>`;

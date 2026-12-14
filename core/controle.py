@@ -101,6 +101,32 @@ SEMENTE_TRECHOS = [
 ]
 # Atividades de cada trecho (pedido do usuário). Sem pesos informados: pesos iguais (editáveis na aba).
 DEFAULT_ATIVIDADES = [("Posicionamento", 1.0), ("Ajuste", 1.0), ("Solda", 1.0)]
+
+# Trechos da DESMONTAGEM: marcados pelo usuário sobre o desenho de referência (14/12/2026), entre as
+# linhas de corte. Peças do modelo 3D montado das cotas desse desenho (core/isometrico.py).
+TRECHO_FONTE_DESM = "Trecho marcado pelo usuário sobre o desenho de referência {ref} em 14/12/2026 (linhas de corte)"
+SEMENTE_TRECHOS_DESM = [
+    {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 1 - até a entrada do equipamento", "pecas": "C1, R2, C2, R3",
+     "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001131")},
+    {"projeto": "PJ-USIMINAS-UMSA-0054", "trecho": "Trecho 2 - saída do equipamento", "pecas": "R4, C3",
+     "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001131")},
+    {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 1 - até a entrada do equipamento", "pecas": "C1, R2, C2, R3, R4",
+     "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001179")},
+    {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 2 - saída do equipamento", "pecas": "R5, C3",
+     "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001179")},
+]
+# Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
+DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
+
+# Configuração dos trechos de cada fase
+TRECHO_CFG = {
+    "montagem": {"aba": "Trechos", "aba_ativ": "Atividades", "ativ": DEFAULT_ATIVIDADES, "semente": SEMENTE_TRECHOS,
+                 "fonte": TRECHO_FONTE, "pecas": "Peças do DWG (handle)", "aba_itens": "Montagem"},
+    "desmontagem": {"aba": "Trechos Desmontagem", "aba_ativ": "Atividades Desmontagem", "ativ": DEFAULT_ATIV_DESM,
+                    "semente": SEMENTE_TRECHOS_DESM, "fonte": TRECHO_FONTE_DESM.format(ref="de referência"),
+                    "pecas": "Peças do modelo de referência", "aba_itens": "Desmontagem"},
+}
+PECAS_LABELS = ("Peças do DWG (handle)", "Peças do DWG", "Peças do modelo de referência", "Peças", "Pecas")
 TRECHO_COLS_BASE = [("projeto", "Projeto"), ("trecho", "Trecho"), ("pecas", "Peças do DWG (handle)"),
                     ("fonte", "Fonte")]
 
@@ -121,13 +147,14 @@ def mont_cols(stages):
             + DATE_COLS + [("observacao", "Observação")])
 
 
-def trecho_cols(atividades):
-    return (TRECHO_COLS_BASE + [(f"etapa:{i}", f"{label} (%)") for i, (label, _w) in enumerate(atividades)]
+def trecho_cols(atividades, pecas_label="Peças do DWG (handle)"):
+    base = [(k, pecas_label if k == "pecas" else l) for k, l in TRECHO_COLS_BASE]
+    return (base + [(f"etapa:{i}", f"{label} (%)") for i, (label, _w) in enumerate(atividades)]
             + DATE_COLS + [("observacao", "Observação")])
 
 
 HIST_COLS = [("quando", "Data/hora"), ("projeto", "Projeto"), ("trecho", "Trecho"), ("atividade", "Atividade"),
-             ("de", "De (%)"), ("para", "Para (%)"), ("origem", "Origem")]
+             ("de", "De (%)"), ("para", "Para (%)"), ("origem", "Origem"), ("fase", "Fase")]
 
 
 DEFAULT_STAGES = [(label, w) for _k, label, w in C.STAGES]
@@ -180,23 +207,32 @@ def _pct_validation(ws, cols):
             dv.add(f"{col}2:{col}200")
 
 
-def _add_trecho_sheets(wb) -> None:
-    """Abas Trechos, Atividades e Historico (montagem por trecho)."""
+def _add_trecho_sheet(wb, fase: str) -> None:
+    """Abas de trechos e de atividades de uma fase (e a aba Historico, se faltar)."""
+    cfg = TRECHO_CFG[fase]
     dates_inputs = {k for k, _l in DATE_COLS} | {"observacao"}
-    tcols = trecho_cols(DEFAULT_ATIVIDADES)
-    rows = [{"fonte": TRECHO_FONTE, **t, **{f"etapa:{i}": 0 for i in range(len(DEFAULT_ATIVIDADES))}}
-            for t in SEMENTE_TRECHOS]
-    pos = wb.sheetnames.index("Montagem") + 1 if "Montagem" in wb.sheetnames else len(wb.sheetnames)
-    ws = wb.create_sheet("Trechos", pos)
-    _write_sheet(ws, tcols, rows, [24, 20, 26, 40] + [14] * len(DEFAULT_ATIVIDADES) + [13, 13, 13, 13, 40],
+    tcols = trecho_cols(cfg["ativ"], cfg["pecas"])
+    rows = [{"fonte": cfg["fonte"], **t, **{f"etapa:{i}": 0 for i in range(len(cfg["ativ"]))}}
+            for t in cfg["semente"]]
+    base = _sheet(wb, cfg["aba_itens"])
+    pos = wb.sheetnames.index(base.title) + 1 if base is not None else len(wb.sheetnames)
+    ws = wb.create_sheet(cfg["aba"], pos)
+    _write_sheet(ws, tcols, rows, [24, 30, 26, 40] + [14] * len(cfg["ativ"]) + [13, 13, 13, 13, 40],
            inputs=dates_inputs | {"pecas"})
     _pct_validation(ws, tcols)
-    ws = wb.create_sheet("Atividades", pos + 1)
+    ws = wb.create_sheet(cfg["aba_ativ"], pos + 1)
     _write_sheet(ws, [("atividade", "Atividade do trecho"), ("peso", "Peso relativo")],
-           [{"atividade": l, "peso": w} for l, w in DEFAULT_ATIVIDADES], [28, 14], inputs={"peso"})
-    ws = wb.create_sheet("Historico")
-    _write_sheet(ws, HIST_COLS, [], [18, 24, 22, 18, 10, 10, 14])
-    ws.delete_rows(2)                       # sem linha vazia: o histórico começa na linha 2
+           [{"atividade": l, "peso": w} for l, w in cfg["ativ"]], [28, 14], inputs={"peso"})
+    if _sheet(wb, "Historico") is None:
+        ws = wb.create_sheet("Historico")
+        _write_sheet(ws, HIST_COLS, [], [18, 24, 30, 18, 10, 10, 14, 14])
+        ws.delete_rows(2)                   # sem linha vazia: o histórico começa na linha 2
+
+
+def _add_trecho_sheets(wb) -> None:
+    """Abas de trechos das duas fases (montagem e desmontagem) e a aba Historico."""
+    for fase in ("montagem", "desmontagem"):
+        _add_trecho_sheet(wb, fase)
 
 
 def create_template(path: Path) -> Path:
@@ -211,12 +247,14 @@ def create_template(path: Path) -> Path:
 
     desm_rows, mont_rows = [], []
     with_trechos = {t["projeto"] for t in SEMENTE_TRECHOS}
+    with_trechos_desm = {t["projeto"] for t in SEMENTE_TRECHOS_DESM}
     for p in SEMENTE:
-        for item in ("Corte 1", "Corte 2"):
-            desm_rows.append({"projeto": p["projeto"], "item": item, "fonte": f"Plano de corte: {item.upper()}",
-                              "avanco": 0})
-        desm_rows.append({"projeto": p["projeto"], "item": "Retirada do trecho",
-                          "fonte": f"Plano de corte: {p['peso']}", "avanco": 0})
+        if p["projeto"] not in with_trechos_desm:  # senão: acompanhada pela aba Trechos Desmontagem
+            for item in ("Corte 1", "Corte 2"):
+                desm_rows.append({"projeto": p["projeto"], "item": item, "fonte": f"Plano de corte: {item.upper()}",
+                                  "avanco": 0})
+            desm_rows.append({"projeto": p["projeto"], "item": "Retirada do trecho",
+                              "fonte": f"Plano de corte: {p['peso']}", "avanco": 0})
         if p["projeto"] in with_trechos:          # montagem acompanhada pelos trechos (aba Trechos)
             continue
         mont_rows.append({"projeto": p["projeto"], "item": f"Tubulação DN {p['diametro']}",
@@ -246,7 +284,9 @@ def create_template(path: Path) -> Path:
         "CONTROLE DE DESMONTAGEM E MONTAGEM — PipeTrack 4D",
         "",
         "Origem dos dados: somente os desenhos das pastas PJ-USIMINAS-UMSA-XXXX (aba Projetos, coluna Fonte).",
-        "• Desmontagem: lance o avanço (0 a 100) de Corte 1, Corte 2 e Retirada do trecho (plano de corte de cada projeto).",
+        "• Desmontagem por trecho (aba Trechos Desmontagem): % de Marcação, Corte e Retirada de cada trecho marcado",
+        "  sobre o desenho de referência; avanço do trecho = média ponderada pelos pesos da aba Atividades Desmontagem.",
+        "• Desmontagem sem trechos (aba Desmontagem): avanço (0 a 100) de Corte 1, Corte 2 e Retirada do trecho.",
         "• Montagem por trecho (aba Trechos): % de Posicionamento, Ajuste e Solda de cada trecho; avanço do trecho =",
         "  média ponderada pelos pesos da aba Atividades. Também pode ser lançado no painel (cada alteração vai para a aba Historico).",
         "• Montagem sem trechos (aba Montagem): % de cada etapa; avanço = média ponderada pelos pesos da aba Etapas.",
@@ -407,18 +447,18 @@ def _item(proj, item, fonte, av, lancado, etapas, pesos, dates, cut, obs, linha,
 
 
 def _read_trechos(ws, atividades, cut: date, warnings: list[str]) -> list[dict]:
-    """Aba Trechos: avanço de cada trecho = média ponderada das atividades (aba Atividades)."""
+    """Aba de trechos: avanço de cada trecho = média ponderada das atividades (aba de atividades da fase)."""
     idx, rows = _rows(ws)
     c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
     if c_proj is None or c_tr is None:
-        raise PlanilhaInvalida("aba Trechos: faltam as colunas 'Projeto' e 'Trecho'.")
-    c_pecas = _col(idx, "Peças do DWG (handle)", "Peças do DWG", "Pecas")
+        raise PlanilhaInvalida(f"aba {ws.title}: faltam as colunas 'Projeto' e 'Trecho'.")
+    c_pecas = _col(idx, *PECAS_LABELS)
     c_fonte, c_obs = _col(idx, "Fonte"), _col(idx, "Observação", "Observacao")
     c_dates = {k: _col(idx, label) for k, label in DATE_COLS}
     c_at = [_col(idx, f"{label} (%)", label) for label, _w in atividades]
     for (label, _w), c in zip(atividades, c_at):
         if c is None:
-            warnings.append(f"Aba Trechos: coluna da atividade '{label}' não encontrada (considerada 0%).")
+            warnings.append(f"Aba {ws.title}: coluna da atividade '{label}' não encontrada (considerada 0%).")
     total_w = sum(w for _l, w in atividades)
     items = []
     for n, r in enumerate(rows, start=2):
@@ -429,7 +469,7 @@ def _read_trechos(ws, atividades, cut: date, warnings: list[str]) -> list[dict]:
             dates = {k: _date(r[c].value) if c is not None else None for k, c in c_dates.items()}
             vals = [(_pct(r[c]) if c is not None else None) for c in c_at]
         except ValueError as exc:
-            raise PlanilhaInvalida(f"aba Trechos, linha {n}: {exc}") from exc
+            raise PlanilhaInvalida(f"aba {ws.title}, linha {n}: {exc}") from exc
         av = sum((v or 0.0) * w for v, (_l, w) in zip(vals, atividades)) / total_w if total_w else 0.0
         pecas = [p.strip().upper() for p in re.split(r"[,;\s]+", _txt(r[c_pecas].value) if c_pecas is not None else "")
                  if p.strip()]
@@ -490,7 +530,8 @@ def load(path: Path) -> dict:
                     raise PlanilhaInvalida(f"aba Parametros: {exc}") from exc
 
     stages = _read_weights(wb, "Etapas", ("Etapa da montagem", "Etapa"), DEFAULT_STAGES)
-    atividades = _read_weights(wb, "Atividades", ("Atividade do trecho", "Atividade"), DEFAULT_ATIVIDADES)
+    ativ_fase = {f: _read_weights(wb, cfg["aba_ativ"], ("Atividade do trecho", "Atividade"), cfg["ativ"])
+                 for f, cfg in TRECHO_CFG.items()}
 
     projetos = {}
     ws = _sheet(wb, "Projetos")
@@ -512,17 +553,18 @@ def load(path: Path) -> dict:
             continue
         fases[fase] = _read_items(ws, fase, stages, cut, warnings)
 
-    # montagem por trecho: onde houver trechos, eles são os itens da montagem do projeto
-    trechos = []
-    ws = _sheet(wb, "Trechos")
-    if ws is not None:
-        trechos = _read_trechos(ws, atividades, cut, warnings)
-    com_trechos = {t["projeto"] for t in trechos}
-    for code in sorted(com_trechos):
-        if any(i["projeto"] == code for i in fases["montagem"]):
-            warnings.append(f"{code}: a montagem é acompanhada pela aba Trechos; as linhas da aba Montagem "
-                            "deste projeto não entram no avanço.")
-    fases["montagem"] = [i for i in fases["montagem"] if i["projeto"] not in com_trechos] + trechos
+    # trechos: onde houver trechos de uma fase, eles são os itens daquela fase no projeto
+    for fase, cfg in TRECHO_CFG.items():
+        ws = _sheet(wb, cfg["aba"])
+        trechos = _read_trechos(ws, ativ_fase[fase], cut, warnings) if ws is not None else []
+        for t in trechos:
+            t["fase"] = fase
+        com_trechos = {t["projeto"] for t in trechos}
+        for code in sorted(com_trechos):
+            if any(i["projeto"] == code for i in fases[fase]):
+                warnings.append(f"{code}: a {fase} é acompanhada pela aba {cfg['aba']}; as linhas da aba "
+                                f"{cfg['aba_itens']} deste projeto não entram no avanço.")
+        fases[fase] = [i for i in fases[fase] if i["projeto"] not in com_trechos] + trechos
     if not any(fases.values()):
         raise PlanilhaInvalida("nenhum item nas abas Desmontagem e Montagem.")
 
@@ -530,7 +572,8 @@ def load(path: Path) -> dict:
     return {"arquivo": path.name, "modificado_em": datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
             "versao": int(st.st_mtime), "data_corte": cut.isoformat(), "data_corte_origem": cut_src,
             "etapas_montagem": [{"nome": l, "peso": w} for l, w in stages],
-            "atividades_trecho": [{"nome": l, "peso": w} for l, w in atividades],
+            "atividades_trecho": [{"nome": l, "peso": w} for l, w in ativ_fase["montagem"]],
+            "atividades_trecho_desmontagem": [{"nome": l, "peso": w} for l, w in ativ_fase["desmontagem"]],
             "projetos": projetos, "itens": fases, "avisos": warnings}
 
 
@@ -554,38 +597,47 @@ def _save_atomic(wb, path: Path) -> None:
         raise PlanilhaOcupada("a planilha está aberta no Excel; feche-a para salvar pelo painel") from exc
 
 
-def save_trechos(path: Path, code: str, updates: list[dict], origem: str = "painel") -> int:
-    """Grava o % das atividades dos trechos de um projeto.
+def save_trechos(path: Path, code: str, updates: list[dict], origem: str = "painel",
+                 fase: str = "montagem") -> int:
+    """Grava o % das atividades dos trechos de um projeto numa fase (montagem ou desmontagem).
 
     updates: [{"linha": n, "trecho": nome, "valores": {"Posicionamento": 50, ...}}]
     A linha é conferida pelo projeto e pelo nome do trecho (evita gravar em linha errada se a planilha
     tiver sido reorganizada). Cada alteração vai para a aba Historico. Devolve o nº de valores alterados.
     """
     from openpyxl import load_workbook
+    if fase not in TRECHO_CFG:
+        raise PlanilhaInvalida(f"fase desconhecida: {fase}")
+    aba = TRECHO_CFG[fase]["aba"]
     with _write_lock:
         wb = load_workbook(path)
-        ws = _sheet(wb, "Trechos")
+        ws = _sheet(wb, aba)
         if ws is None:
-            raise PlanilhaInvalida("a planilha não tem a aba Trechos.")
+            raise PlanilhaInvalida(f"a planilha não tem a aba {aba}.")
         idx, _rows_ = _rows(ws)
         c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
         hist = _sheet(wb, "Historico")
         if hist is None:
             hist = wb.create_sheet("Historico")
-            _write_sheet(hist, HIST_COLS, [], [18, 24, 22, 18, 10, 10, 14])
+            _write_sheet(hist, HIST_COLS, [], [18, 24, 30, 18, 10, 10, 14, 14])
             hist.delete_rows(2)
+        elif not _txt(hist.cell(1, len(HIST_COLS)).value):     # histórico antigo, sem a coluna Fase
+            src = hist.cell(1, len(HIST_COLS) - 1)
+            from copy import copy
+            c = hist.cell(1, len(HIST_COLS), HIST_COLS[-1][1])
+            c._style = copy(src._style)
         changed, now = 0, datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         for u in updates:
             n = int(u["linha"])
             proj = _txt(ws.cell(n, c_proj + 1).value).upper()
             nome = _txt(ws.cell(n, c_tr + 1).value)
             if proj != code.upper() or nome != str(u.get("trecho", "")):
-                raise PlanilhaInvalida(f"linha {n} da aba Trechos não é mais '{u.get('trecho')}' de {code}; "
+                raise PlanilhaInvalida(f"linha {n} da aba {aba} não é mais '{u.get('trecho')}' de {code}; "
                                        "atualize o painel e lance de novo.")
             for atividade, valor in (u.get("valores") or {}).items():
                 c = _col(idx, f"{atividade} (%)", atividade)
                 if c is None:
-                    raise PlanilhaInvalida(f"aba Trechos sem a coluna da atividade '{atividade}'.")
+                    raise PlanilhaInvalida(f"aba {aba} sem a coluna da atividade '{atividade}'.")
                 try:
                     v = float(str(valor).replace(",", "."))
                 except ValueError:
@@ -601,48 +653,54 @@ def save_trechos(path: Path, code: str, updates: list[dict], origem: str = "pain
                     continue
                 cell.value = round(v, 1)
                 cell.number_format = "0.0"
-                hist.append([now, proj, nome, atividade, old, round(v, 1), origem])
+                hist.append([now, proj, nome, atividade, old, round(v, 1), origem, fase])
                 changed += 1
         if changed:
             _save_atomic(wb, path)
-            log.info("Avanço dos trechos de %s gravado pelo painel (%d valores)", code, changed)
+            log.info("Avanço dos trechos de %s (%s) gravado pelo painel (%d valores)", code, fase, changed)
         return changed
 
 
-def _projetos_sem_trecho(ws) -> set[str]:
-    """Projetos da semente que ainda não têm nenhuma linha na aba Trechos."""
+def _projetos_sem_trecho(ws, semente) -> set[str]:
+    """Projetos da semente que ainda não têm nenhuma linha na aba de trechos."""
     idx, rows = _rows(ws)
     c_proj = _col(idx, "Projeto")
     presentes = {_txt(r[c_proj].value).upper() for r in rows} if c_proj is not None else set()
-    return {t["projeto"] for t in SEMENTE_TRECHOS} - presentes
+    return {t["projeto"] for t in semente} - presentes
 
 
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
     try:
-        ws = _sheet(wb, "Trechos")
-        return ws is None or bool(_projetos_sem_trecho(ws))
+        for cfg in TRECHO_CFG.values():
+            ws = _sheet(wb, cfg["aba"])
+            if ws is None or _projetos_sem_trecho(ws, cfg["semente"]):
+                return True
+        return False
     finally:
         wb.close()
 
 
-def _append_trechos(ws, projetos: set[str]) -> int:
-    """Acrescenta à aba Trechos existente os trechos da semente dos projetos indicados (0% lançado)."""
+def _append_trechos(ws, projetos: set[str], cfg: dict) -> int:
+    """Acrescenta à aba de trechos existente os trechos da semente dos projetos indicados (0% lançado)."""
     from copy import copy
     idx, rows = _rows(ws)
     header = [_txt(c.value) for c in ws[1]]
     modelo = rows[-1] if rows else None                     # copia o estilo da última linha preenchida
     r = (rows[-1][0].row if rows else 1) + 1
     n = 0
-    for t in SEMENTE_TRECHOS:
+    pecas_cols = {norm(l) for l in PECAS_LABELS}
+    for t in cfg["semente"]:
         if t["projeto"] not in projetos:
             continue
-        vals = {"projeto": t["projeto"], "trecho": t["trecho"], "peças do dwg (handle)": t["pecas"],
-                "fonte": t.get("fonte", TRECHO_FONTE)}
+        vals = {"projeto": t["projeto"], "trecho": t["trecho"], "fonte": t.get("fonte", cfg["fonte"])}
         for j, h in enumerate(header, start=1):
             hl = h.lower()
-            v = vals.get(hl, 0 if hl.endswith("(%)") else None)
+            if norm(h) in pecas_cols:
+                v = t["pecas"]
+            else:
+                v = vals.get(hl, 0 if hl.endswith("(%)") else None)
             c = ws.cell(r, j, v)
             if modelo is not None and j <= len(modelo):
                 c._style = copy(modelo[j - 1]._style)
@@ -652,38 +710,42 @@ def _append_trechos(ws, projetos: set[str]) -> int:
 
 
 def migrate(path: Path) -> bool:
-    """Atualiza a planilha para os trechos de montagem da semente.
+    """Atualiza a planilha para os trechos da semente (montagem e desmontagem).
 
-    Cria as abas Trechos/Atividades/Historico se faltarem; numa aba Trechos já existente, acrescenta
-    apenas os trechos de projetos que ainda não têm nenhum (linhas existentes nunca são alteradas).
-    As linhas da aba Montagem dos projetos que passam a ter trechos são retiradas somente se ainda
-    estiverem como foram criadas (sem nenhum % ou data lançada).
+    Para cada fase: cria as abas de trechos/atividades (e Historico) se faltarem; numa aba de trechos
+    já existente, acrescenta apenas os trechos de projetos que ainda não têm nenhum (linhas existentes
+    nunca são alteradas). As linhas da aba de itens da fase (Montagem/Desmontagem) dos projetos que
+    passam a ter trechos são retiradas somente se ainda estiverem como foram criadas (sem % ou data).
     """
     from openpyxl import load_workbook
     wb = load_workbook(path)
-    ws_tr = _sheet(wb, "Trechos")
-    if ws_tr is None:
-        _add_trecho_sheets(wb)
-        log.info("Planilha de controle atualizada com as abas Trechos, Atividades e Historico.")
-    else:
-        novos = _projetos_sem_trecho(ws_tr)
-        if not novos:
-            return False
-        n = _append_trechos(ws_tr, novos)
-        log.info("Trechos de montagem acrescentados à planilha: %s (%d linhas).", ", ".join(sorted(novos)), n)
-    com_trechos = {t["projeto"] for t in SEMENTE_TRECHOS}
-    ws = _sheet(wb, "Montagem")
-    if ws is not None:
-        idx, rows = _rows(ws)
-        c_proj, c_item = _col(idx, "Projeto"), _col(idx, "Item")
-        keys = [k for k in idx if k not in (norm("Projeto"), norm("Item"), norm("Fonte no desenho"))]
-        for r in reversed(rows):
-            proj = _txt(r[c_proj].value).upper()
-            untouched = all(r[idx[k]].value in (None, "", 0) for k in keys)
-            if proj in com_trechos and untouched:
-                ws.delete_rows(r[c_item].row)
-    _save_atomic(wb, path)
-    return True
+    mudou = False
+    for fase, cfg in TRECHO_CFG.items():
+        ws_tr = _sheet(wb, cfg["aba"])
+        if ws_tr is None:
+            _add_trecho_sheet(wb, fase)
+            log.info("Planilha de controle atualizada com as abas %s e %s.", cfg["aba"], cfg["aba_ativ"])
+        else:
+            novos = _projetos_sem_trecho(ws_tr, cfg["semente"])
+            if not novos:
+                continue
+            n = _append_trechos(ws_tr, novos, cfg)
+            log.info("Trechos de %s acrescentados à planilha: %s (%d linhas).", fase, ", ".join(sorted(novos)), n)
+        mudou = True
+        com_trechos = {t["projeto"] for t in cfg["semente"]}
+        ws = _sheet(wb, cfg["aba_itens"])
+        if ws is not None:
+            idx, rows = _rows(ws)
+            c_proj, c_item = _col(idx, "Projeto"), _col(idx, "Item")
+            keys = [k for k in idx if k not in (norm("Projeto"), norm("Item"), norm("Fonte no desenho"))]
+            for r in reversed(rows):
+                proj = _txt(r[c_proj].value).upper()
+                untouched = all(r[idx[k]].value in (None, "", 0) for k in keys)
+                if proj in com_trechos and untouched:
+                    ws.delete_rows(r[c_item].row)
+    if mudou:
+        _save_atomic(wb, path)
+    return mudou
 
 
 class Store:

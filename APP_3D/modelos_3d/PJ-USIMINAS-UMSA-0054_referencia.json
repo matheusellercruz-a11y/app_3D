@@ -1,0 +1,171 @@
+{
+ "formato": "ref-1",
+ "assinatura": "399a0d06780f35a6",
+ "gerado_em": "14/12/2026 14:19",
+ "desenho": "ZU-8300-M-0001131 (isométrico 1/2)",
+ "regiao": "subida da curva 7 até o reto BFG DN 1200 EL 8850, passando pelo equipamento (entrada e saída)",
+ "diametro_mm": 1200.0,
+ "pontos": {
+  "P7": {
+   "mm": [
+    0,
+    -2828,
+    6022
+   ],
+   "fonte": "pé da perna inclinada: 4000 a 45° (curvas 3 de 45°, item 3) abaixo de P3"
+  },
+  "P3": {
+   "mm": [
+    0,
+    0,
+    8850
+   ],
+   "fonte": "curvas 3 e 5 no topo; EL 8850 (LDG EL 8850; pernas de 4000 a 45° voltam à mesma EL)"
+  },
+  "P6": {
+   "mm": [
+    0,
+    0,
+    3850
+   ],
+   "fonte": "curva 6: cota vertical 5000 abaixo de P3"
+  },
+  "PE": {
+   "mm": [
+    0,
+    1500,
+    3850
+   ],
+   "fonte": "entrada do equipamento: cota 1500 a partir do vertical"
+  },
+  "PS": {
+   "mm": [
+    0,
+    5200,
+    6850
+   ],
+   "fonte": "saída do equipamento: cota 5200 entre os verticais; cota 2000 abaixo da EL 8850"
+  },
+  "P5": {
+   "mm": [
+    0,
+    5200,
+    8850
+   ],
+   "fonte": "curva 5 do reto BFG DN 1200 EL 8850"
+  },
+  "PF": {
+   "mm": [
+    3200,
+    5200,
+    8850
+   ],
+   "fonte": "cota 3200 do reto BFG (contexto)"
+  }
+ },
+ "pecas_tubulacao": [
+  {
+   "handle": "R1",
+   "nome": "Reto inclinado (cota 4000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    4000
+   ],
+   "fonte": "cota 4000; inclinação de 45° pelas curvas 3 (item 3: curva gomada 45° DN 1200)",
+   "estimado": false
+  },
+  {
+   "handle": "C1",
+   "nome": "Curvas 3 (45°) e 5 (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "itens 3 e 5 da lista de materiais; sem trecho reto cotado entre elas",
+   "estimado": false
+  },
+  {
+   "handle": "R2",
+   "nome": "Vertical (cota 5000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    5000
+   ],
+   "fonte": "cota 5000",
+   "estimado": false
+  },
+  {
+   "handle": "C2",
+   "nome": "Curva 6 (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "item 6: curva gomada 90° DN 1200, 6 gomos",
+   "estimado": false
+  },
+  {
+   "handle": "R3",
+   "nome": "Horizontal até a entrada do equipamento (cota 1500)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1500
+   ],
+   "fonte": "cota 1500",
+   "estimado": false
+  },
+  {
+   "handle": "R4",
+   "nome": "Vertical da saída do equipamento (cota 2000)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    2000
+   ],
+   "fonte": "cota 2000",
+   "estimado": false
+  },
+  {
+   "handle": "C3",
+   "nome": "Curva 5 (90°)",
+   "tipo": "curva",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    1200.0
+   ],
+   "fonte": "item 5: curva gomada 90° DN 1200, 5 gomos",
+   "estimado": false
+  },
+  {
+   "handle": "R5",
+   "nome": "Reto BFG DN 1200 EL 8850 (cota 3200)",
+   "tipo": "reto",
+   "dim_mm": [
+    1200.0,
+    1200.0,
+    3200
+   ],
+   "fonte": "cota 3200",
+   "estimado": false
+  }
+ ],
+ "avisos": [
+  "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
+  "Raio das curvas gomadas não informado: curvas representadas por esferas nos vértices.",
+  "Corpo do equipamento sem dimensões no desenho: não representado (vão entre a entrada e a saída)."
+ ],
+ "estimado": false,
+ "tamanho_kb": 74
+}

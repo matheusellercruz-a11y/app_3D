@@ -37,6 +37,7 @@ from werkzeug.exceptions import HTTPException
 from core import __version__
 from core import config as C
 from core import controle as CT
+from core import isometrico as ISO
 from core import modelo3d as M3
 from core import projetos as P
 from core.reports import generate_pdf
@@ -116,6 +117,7 @@ def bootstrap() -> None:
                 CT.migrate(C.CONTROL_FILE)
         except Exception:                           # noqa: BLE001 - segue com a planilha como está
             log.exception("Não foi possível acrescentar as abas de trechos à planilha de controle")
+    ISO.garantir(ISO.ROTAS)                         # modelos dos desenhos de referência (desmontagem)
 
 
 # =============================================================================
@@ -146,6 +148,7 @@ def build_payload(store: CT.Store, conv: M3.Conversor | None = None) -> dict:
             p["avisos"].append("Projeto sem linha na aba Projetos da planilha de controle.")
         p["etapas_montagem"] = etapas
         p["modelo3d"] = conv.status(p) if conv else None
+        p["modelo_ref"] = ISO.status(p["codigo"])
         p["fases"] = {}
         for fase, label, _o in C.PHASES:
             lst = [i for i in items[fase] if i["projeto"] == p["codigo"]]
@@ -168,7 +171,8 @@ def build_payload(store: CT.Store, conv: M3.Conversor | None = None) -> dict:
     controle = None
     if ctl:
         controle = {k: ctl[k] for k in ("arquivo", "modificado_em", "versao", "data_corte",
-                                        "data_corte_origem", "etapas_montagem", "atividades_trecho")}
+                                        "data_corte_origem", "etapas_montagem", "atividades_trecho",
+                                        "atividades_trecho_desmontagem")}
         controle["avisos"] = avisos
     return {"app": C.APP_NAME, "versao_app": __version__, "controle": controle, "erro_planilha": store.erro,
             "avisos": avisos, "projetos": projs, "fases": fases,
@@ -302,6 +306,15 @@ def create_app() -> Flask:
             abort(404, description="Modelo 3D ainda não gerado.")
         return send_file(glb, mimetype="model/gltf-binary", max_age=3600)
 
+    @app.get("/modelos3d/referencia/<code>.glb")
+    def modelo_referencia_glb(code: str):
+        """Modelo esquemático montado com as cotas do desenho de referência (desmontagem)."""
+        project_or_404(code)
+        glb, _js = ISO.paths(code)
+        if not glb.exists():
+            abort(404, description="Modelo do desenho de referência não gerado.")
+        return send_file(glb, mimetype="model/gltf-binary", max_age=3600)
+
     @app.post("/api/modelo3d/<code>/converter")
     def api_converter(code: str):
         p = project_or_404(code)
@@ -314,10 +327,11 @@ def create_app() -> Flask:
         project_or_404(code)
         body = request.get_json(silent=True) or {}
         updates = body.get("trechos") or []
+        fase = body.get("fase") or "montagem"
         if not isinstance(updates, list) or not updates:
             abort(400, description="Nenhum avanço informado.")
         try:
-            n = CT.save_trechos(C.CONTROL_FILE, code, updates)
+            n = CT.save_trechos(C.CONTROL_FILE, code, updates, fase=fase)
         except CT.PlanilhaOcupada as exc:
             abort(409, description=f"Não foi possível salvar: {exc}.")
         except (CT.PlanilhaInvalida, KeyError, ValueError, TypeError) as exc:

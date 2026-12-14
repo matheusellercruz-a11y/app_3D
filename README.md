@@ -209,6 +209,37 @@ No 0056 ficam **fora dos trechos**: a redução da ponta inferior (104C6, 104BE)
 
 **Novo trecho:** acrescente uma linha na aba Trechos com o projeto, o nome e as peças do DWG. O código de cada peça aparece ao passar o mouse sobre a tubulação no 3D.
 
+## 5d. Desmontagem por trecho e modelo 3D do desenho de referência
+
+Os **trechos de desmontagem** do 0054 e do 0055 foram marcados pelo usuário em 14/12/2026, com 4 linhas de corte sobre o desenho de referência de cada projeto:
+- 0054: ZU-8300-M-0001131;
+- 0055: ZU-8300-M-0001179.
+
+Cada trecho é acompanhado em três passos: **Marcação, Corte e Retirada**. Os passos têm pesos iguais (aba **Atividades Desmontagem**), porque nenhum peso foi informado.
+
+| Projeto | Trecho | Peças do modelo |
+|---|---|---|
+| 0054 | Trecho 1 - até a entrada do equipamento | C1 (curvas 3 + 5), R2 (vertical 5000), C2 (curva 6), R3 (horizontal 1500) |
+| 0054 | Trecho 2 - saída do equipamento | R4 (vertical 2000), C3 (curva 5) |
+| 0055 | Trecho 1 - até a entrada do equipamento | C1 (curva 4 sup.), R2 (vertical EL +8800 → +1500), C2 (curva 4 inf.), R3 (2000), R4 (5500) |
+| 0055 | Trecho 2 - saída do equipamento | R5 (vertical 3000), C3 (curva 5) |
+
+**Modelo 3D da desmontagem** (`core/isometrico.py`). Os desenhos de referência são escaneados e não estão em escala; a nota 2 manda conferir as medidas em campo. Por isso o app **não mede nada na imagem** e monta um modelo esquemático só com:
+- as cotas e elevações escritas no desenho;
+- os ângulos das curvas da lista de material;
+- as direções dos eixos do isométrico.
+
+Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre ela no 3D. Os retos antes do primeiro corte e depois do último aparecem em cinza, como contexto.
+
+**Limitações, mostradas no painel e no PDF:**
+- O raio das curvas gomadas não está no desenho: as curvas aparecem como esferas nos vértices.
+- O corpo do equipamento não tem dimensões no desenho e não é desenhado; fica só o vão entre a entrada e a saída.
+- **0055:** a distância entre a entrada e a saída do equipamento **não está cotada**. Foi usada a do 0054 (5200 − 1500 = 3700 mm). Por isso R5, C3 e R6 estão marcados como **estimados** (com `*` no painel). Com a cota real, corrija o ponto `PS`/`P5`/`PF` do 0055 em `ROTAS`; o modelo é gerado de novo sozinho ao abrir o app.
+
+**No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
+
+**Itens antigos:** as linhas Corte 1, Corte 2 e Retirada da aba Desmontagem do 0054 e do 0055 foram retiradas na migração, porque estavam sem nenhum lançamento. O 0056 continua com esses itens e com o modelo do DWG, porque ainda não tem trechos de desmontagem.
+
 ## 5c. Tema claro ou escuro
 
 O botão **Tema claro / Tema escuro**, no topo, alterna a aparência do painel e do modelo 3D. A escolha fica guardada no navegador. As cores das faixas de avanço são as mesmas nos dois temas, e o relatório PDF não muda.
