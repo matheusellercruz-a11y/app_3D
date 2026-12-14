@@ -115,10 +115,13 @@ SEMENTE_TRECHOS_DESM = [
     {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 2 - saída do equipamento", "pecas": "R5, C3",
      "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001179")},
     # 0056: o plano de corte do projeto (folha XX) define UM trecho, entre o CORTE 1 e o CORTE 2. Sem modelo
-    # do trecho existente: as peças ficam em branco (o 3D mostra a tubulação na cor da fase).
-    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - entre o Corte 1 e o Corte 2", "pecas": "",
+    # do trecho existente: usa as peças DN 800 do modelo do DWG. O ramal DN 500 (1265F, 12677, 1266E)
+    # PERMANECE (informado pelo usuário em 14/12/2026) e fica fora do trecho.
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - entre o Corte 1 e o Corte 2",
+     "pecas": "104C6, 104BE, 104C2, 104BA, 12631, 32DAC, 10416, 12627, 103F4, 32657, 32653",
      "fonte": "Plano de corte PJ-USIMINAS-UMSA-0056 (folha XX): CORTE 1 e CORTE 2; cotas 840, 560, curva 50°, "
-              "2028; PESO APROXIMADO: 375KG"},
+              "2028; PESO APROXIMADO: 375KG. Ramal DN 500 (1265F, 12677, 1266E) permanece (informado pelo "
+              "usuário em 14/12/2026)."},
 ]
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
@@ -674,13 +677,32 @@ def _projetos_sem_trecho(ws, semente) -> set[str]:
     return {t["projeto"] for t in semente} - presentes
 
 
+def _pecas_a_preencher(ws, semente) -> list[tuple[int, int, dict]]:
+    """Linhas da semente cuja coluna de peças está VAZIA na planilha e que a semente já define.
+
+    Devolve (linha, coluna base 1 das peças, trecho da semente). Só células vazias: nada preenchido
+    pelo usuário é alterado.
+    """
+    idx, rows = _rows(ws)
+    c_proj, c_tr, c_pecas = _col(idx, "Projeto"), _col(idx, "Trecho"), _col(idx, *PECAS_LABELS)
+    if None in (c_proj, c_tr, c_pecas):
+        return []
+    seed = {(t["projeto"], t["trecho"]): t for t in semente if t.get("pecas")}
+    out = []
+    for r in rows:
+        t = seed.get((_txt(r[c_proj].value).upper(), _txt(r[c_tr].value)))
+        if t and not _txt(r[c_pecas].value):
+            out.append((r[c_proj].row, c_pecas + 1, t))   # célula vazia (só leitura) não tem .row
+    return out
+
+
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
     try:
         for cfg in TRECHO_CFG.values():
             ws = _sheet(wb, cfg["aba"])
-            if ws is None or _projetos_sem_trecho(ws, cfg["semente"]):
+            if ws is None or _projetos_sem_trecho(ws, cfg["semente"]) or _pecas_a_preencher(ws, cfg["semente"]):
                 return True
         return False
     finally:
@@ -731,6 +753,16 @@ def migrate(path: Path) -> bool:
             _add_trecho_sheet(wb, fase)
             log.info("Planilha de controle atualizada com as abas %s e %s.", cfg["aba"], cfg["aba_ativ"])
         else:
+            preencher = _pecas_a_preencher(ws_tr, cfg["semente"])
+            if preencher:                          # peças vazias que a semente passou a definir
+                idx_f = {norm(_txt(c.value)): j for j, c in enumerate(ws_tr[1], start=1)}
+                for linha, col, t in preencher:
+                    ws_tr.cell(linha, col, t["pecas"])
+                    if "fonte" in t and norm("Fonte") in idx_f:
+                        ws_tr.cell(linha, idx_f[norm("Fonte")], t["fonte"])
+                log.info("Peças preenchidas na aba %s: %s.", cfg["aba"],
+                         ", ".join(f"{t['projeto']} / {t['trecho']}" for _l, _c, t in preencher))
+                mudou = True
             novos = _projetos_sem_trecho(ws_tr, cfg["semente"])
             if not novos:
                 continue
