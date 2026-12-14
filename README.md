@@ -247,7 +247,9 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 **No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
 
-**Itens antigos:** as linhas Corte 1, Corte 2 e Retirada da aba Desmontagem do 0054 e do 0055 foram retiradas na migração, porque estavam sem nenhum lançamento. O 0056 continua com esses itens e com o modelo do DWG, porque ainda não tem trechos de desmontagem.
+**0056:** o plano de corte do projeto (folha XX) define **um trecho**, entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. Ele tem o mesmo lançamento de Marcação, Corte e Retirada. Não há modelo do trecho existente, então o 3D mostra o modelo do DWG, com toda a tubulação na cor do avanço.
+
+**Itens antigos:** as linhas Corte 1, Corte 2 e Retirada da aba Desmontagem dos três projetos foram retiradas na migração, porque estavam sem nenhum lançamento. Os trechos substituem esses itens.
 
 ## 5c. Tema claro ou escuro
 

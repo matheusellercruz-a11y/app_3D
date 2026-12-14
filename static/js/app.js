@@ -278,7 +278,7 @@
     const f = p.fases[fase]; const items = f.itens_lista;
     if (!items.length) return `<div class="empty">Sem itens deste projeto na aba ${PHASE_LABEL[fase]} da planilha.</div>`;
     const rows = items.map((i) => `<tr title="${esc(i.observacao)}">
-      <td><span class="fw-semibold">${esc(i.item)}</span>${i.atrasado ? ' <i class="bi bi-clock-history text-danger" title="Data Prevista vencida"></i>' : ''}<div class="src" title="${esc(i.fonte)}">${esc(i.tipo === 'trecho' ? `${PECAS_TXT(p, fase)}: ${i.pecas.join(', ')}` : i.fonte)}</div></td>
+      <td><span class="fw-semibold">${esc(i.item)}</span>${i.atrasado ? ' <i class="bi bi-clock-history text-danger" title="Data Prevista vencida"></i>' : ''}<div class="src" title="${esc(i.fonte)}">${esc(i.tipo === 'trecho' && i.pecas.length ? `${PECAS_TXT(p, fase)}: ${i.pecas.join(', ')}` : i.fonte)}</div></td>
       <td><div class="av-cell">${meter(i.avanco, i.cor)}<b>${fmtPct(i.avanco)}</b></div><div class="src">${statusBadge(i)}</div></td>
       <td class="num">${fmtDate(i.fim_prev)}<div class="src">${i.ini_prev ? `início ${fmtDate(i.ini_prev)}` : ''}</div></td>
       <td class="num">${fmtDate(i.fim_real)}<div class="src">${i.ini_real ? `início ${fmtDate(i.ini_real)}` : ''}</div></td>
@@ -345,7 +345,7 @@
         <div class="te-head">
           <span class="te-swatch" style="background:${s.cor}"></span>
           <div class="min-w-0"><div class="te-name">${esc(i.item)}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}</div>
-            <div class="te-pecas">${PECAS_TXT(p)}: ${pecas || '–'}</div></div>
+            <div class="te-pecas">${pecas ? `${PECAS_TXT(p)}: ${pecas}` : esc(i.fonte)}</div></div>
           <div class="te-av"><b>${fmtPct(av)}</b><span class="status-badge"><span class="dot" style="background:${s.cor}"></span>${esc(s.rotulo)}</span></div>
         </div>
         <div class="meter neutral te-meter"><span style="width:${clamp(av, 0, 100)}%;background:${s.cor}"></span></div>
@@ -705,7 +705,7 @@
       if (st.trechos?.length) {
         lg.innerHTML = `<div class="lg-head">${esc(st.fase || 'Montagem')} por trecho — cor = faixa de avanço do trecho</div>
           <div class="lg-trechos">${st.trechos.map((t) => `<span class="lg-tr" data-linha="${t.linha}"><i style="background:${t.cor}"></i>${esc(t.nome)} <b>${fmtPct(t.avanco)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}</span>`).join('')}
-          <span class="lg-tr"><i class="ghost"></i>fora dos trechos</span>
+          ${st.trechos.some((t) => t.pecas.length) ? '<span class="lg-tr"><i class="ghost"></i>fora dos trechos</span>' : ''}
           ${st.cortes ? `<span class="lg-tr"><i style="background:${hex(COR_CORTE)}"></i>linha de corte</span>` : ''}
           ${st.equipamento ? `<span class="lg-tr"><i style="background:${hex(COR_EQUIP)}"></i>equipamento — remoção futura (esquemático)</span>` : ''}</div>
           <div class="lg-bands">${bands(new Set(st.trechos.map((t) => t.status)))}</div>`;

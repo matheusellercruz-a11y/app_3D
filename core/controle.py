@@ -114,6 +114,11 @@ SEMENTE_TRECHOS_DESM = [
      "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001179")},
     {"projeto": "PJ-USIMINAS-UMSA-0055", "trecho": "Trecho 2 - saída do equipamento", "pecas": "R5, C3",
      "fonte": TRECHO_FONTE_DESM.format(ref="ZU-8300-M-0001179")},
+    # 0056: o plano de corte do projeto (folha XX) define UM trecho, entre o CORTE 1 e o CORTE 2. Sem modelo
+    # do trecho existente: as peças ficam em branco (o 3D mostra a tubulação na cor da fase).
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - entre o Corte 1 e o Corte 2", "pecas": "",
+     "fonte": "Plano de corte PJ-USIMINAS-UMSA-0056 (folha XX): CORTE 1 e CORTE 2; cotas 840, 560, curva 50°, "
+              "2028; PESO APROXIMADO: 375KG"},
 ]
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
