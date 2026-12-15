@@ -29,7 +29,7 @@ from .modelo3d import _GlbWriter
 
 log = logging.getLogger("pipetrack.isometrico")
 
-FORMATO = "ref-3"
+FORMATO = "ref-4"
 # Raio das curvas: NÃO cotado nos desenhos. Valor ESQUEMÁTICO (1 x DN) só para desenhar a curva.
 R_CURVA = 1.0
 CORTE_FONTE = "Linha de corte marcada pelo usuário sobre o desenho {d} (imagem enviada em 14/12/2026)"
@@ -43,7 +43,7 @@ ROTAS: dict[str, dict] = {
         "desenho": "ZU-8300-M-0001131 (isométrico 1/2)",
         "diametro_mm": 1200,
         "regiao": "LDG DN 1200 EL 8850 (curva 4), descida e subida pelas pernas de 4000 (curva 7, SAL-15), "
-                  "equipamento (entrada e saída) e reto BFG DN 1200 EL 8850 até o item 9",
+                  "equipamento (entrada e saída) e reto BFG DN 1200 EL 8850 até o item 9 e a torre \"CONT. EM A\"",
         "pontos": {
             "PA": ((-S45, -S45 - 3000, 8850), "reto LDG DN 1200 EL 8850 antes da curva 4 (contexto; comprimento "
                                              "ilustrativo, sem cota no desenho)"),
@@ -56,6 +56,12 @@ ROTAS: dict[str, dict] = {
             "P5": ((0, 5200, 8850), "curva 5 do reto BFG DN 1200 EL 8850"),
             "PF": ((3200, 5200, 8850), "cota 3200 do reto BFG (contexto)"),
             "PG": ((3200 + 13200, 5200, 8850), "cota 13200 do reto BFG até o item 9 (contexto)"),
+            # continuação do reto depois do item 9, até a torre "CONT. EM A" (cotas da folha)
+            "PH": ((16400 + 1500, 5200, 8850), "cota 1500 depois do item 9 (contexto)"),
+            "PI": ((17900 + 12000, 5200, 8850), "cota 12000 (contexto)"),
+            "PJ": ((29900 + 15300, 5200, 8850), "cota 15300 (contexto)"),
+            "PK": ((45200 + 16500, 5200, 8850), "cota 16500 (contexto)"),
+            "PL": ((61700 + 1300, 5200, 8850), "cota 1300 até a torre \"CONT. EM A\" (contexto)"),
         },
         "pecas": [
             {"id": "RA", "tipo": "reto", "de": "PA", "ate": "P4", "nome": "Reto LDG DN 1200 EL 8850 (contexto)",
@@ -80,19 +86,26 @@ ROTAS: dict[str, dict] = {
             {"id": "R5", "tipo": "reto", "de": "P5", "ate": "PF", "nome": "Reto BFG DN 1200 EL 8850 (cota 3200)", "fonte": "cota 3200"},
             {"id": "R6", "tipo": "reto", "de": "PF", "ate": "PG", "nome": "Reto BFG DN 1200 EL 8850 (cota 13200) até o item 9",
              "fonte": "cota 13200"},
+            *[{"id": pid, "tipo": "reto", "de": a, "ate": b, "nome": f"Reto DN 1200 EL 8850 (cota {cota})",
+               "fonte": f"cota {cota} do desenho (continuação até \"CONT. EM A\")"}
+              for pid, a, b, cota in (("R7", "PG", "PH", 1500), ("R8", "PH", "PI", 12000), ("R9", "PI", "PJ", 15300),
+                                      ("R10", "PJ", "PK", 16500), ("R11", "PK", "PL", 1300))],
         ],
         "cortes": [(pid, lado, CORTE_FONTE.format(d="ZU-8300-M-0001131"))
                    for pid, lado in (("C1", "inicio"), ("R3", "fim"), ("R4", "inicio"), ("C3", "fim"))],
         "equipamento": {"entrada": "PE", "saida": "PS", "peca_entrada": "R3"},
-        # suportes que aparecem no desenho, SEM cotas: posição aproximada lida na folha (esquemáticos)
-        # (aviso correspondente em "avisos")
+        # suportes que aparecem no desenho. Na linha BFG ficam nas marcas das cotas (fim da 3200, item 9, fim
+        # da 12000 e da 15300, torre "CONT. EM A"); os da região das curvas não têm cota: posição aproximada
+        # lida na folha. Dimensões dos suportes: esquemáticas (aviso correspondente em "avisos")
         "suportes": [
-            {"tipo": "poste", "peca": "RA", "f": 0.6, "nome": "Suporte do LDG perto da curva 4"},
+            {"tipo": "poste", "peca": "RA", "f": 0.6, "nome": "Suporte do LDG perto da curva 4 (posição aproximada)"},
             {"tipo": "portico", "peca": "C7", "f": 0.5, "nome": "Suporte SAL-15 (curva 7)"},
-            {"tipo": "poste", "peca": "C1", "f": 0.5, "nome": "Suporte junto às curvas 3 e 5"},
-            {"tipo": "poste", "peca": "R5", "f": 0.5, "nome": "Suporte do reto BFG"},
-            {"tipo": "poste", "peca": "R6", "f": 0.35, "nome": "Suporte do reto BFG"},
-            {"tipo": "torre", "peca": "R6", "f": 1.0, "nome": "Torre de suporte no item 9"},
+            {"tipo": "poste", "peca": "C1", "f": 0.5, "nome": "Suporte junto às curvas 3 e 5 (posição aproximada)"},
+            {"tipo": "portico", "peca": "R6", "f": 0.0, "nome": "Suporte do reto BFG no fim da cota 3200"},
+            {"tipo": "torre", "peca": "R6", "f": 1.0, "nome": "Torre de suporte no item 9 (fim da cota 13200)"},
+            {"tipo": "portico", "peca": "R8", "f": 1.0, "nome": "Suporte no fim da cota 12000"},
+            {"tipo": "portico", "peca": "R9", "f": 1.0, "nome": "Suporte no fim da cota 15300"},
+            {"tipo": "torre", "peca": "R11", "f": 1.0, "nome": "Torre \"CONT. EM A\" (fim da cota 1300)"},
         ],
         "avisos": [
             "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
@@ -100,8 +113,11 @@ ROTAS: dict[str, dict] = {
             "(menor onde o reto entre duas curvas é curto).",
             "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face "
             "gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída.",
-            "Suportes (postes, pórtico SAL-15 e torre do item 9) sem cotas no desenho: esquemáticos, em posição "
-            "aproximada lida na folha. O reto LDG antes da curva 4 tem comprimento ilustrativo.",
+            "Suportes com dimensões esquemáticas (não cotadas). Na linha BFG estão nas marcas das cotas; os da "
+            "região das curvas (LDG perto da curva 4 e curvas 3 e 5) em posição aproximada lida na folha. O reto "
+            "LDG antes da curva 4 tem comprimento ilustrativo.",
+            "A linha LDG de cima da folha (cotas 18000, 13000, 14700, 16200 e 3000) não aparece: a distância "
+            "entre ela e este trecho não está cotada.",
         ],
     },
     "PJ-USIMINAS-UMSA-0055": {
@@ -317,13 +333,25 @@ def _suportes(w, rota, linhas, D, to_gltf):
         larg = 0.8 * D + 150 if len(pes) > 1 else 0.6 * D
         prof = 0.7 * D + 150 if s["tipo"] == "torre" else 150
         prims.append(_caixa_orient(np.array([q[0], q[1], topo - 100]), dh, lat, up, (prof, larg, 100)))
-        if s["tipo"] == "torre":                      # travessas horizontais a cada 1500 mm (treliça simplificada)
-            for z in np.arange(1500, topo - 300, 1500):
+        if s["tipo"] == "torre":                      # treliça: travessas a cada 1500 mm e diagonais em X
+            a = 0.7 * D
+            niveis = [0.0, *np.arange(1500, topo - 300, 1500), topo - 200]
+            for z in niveis[1:]:
                 for sl in (-1, 1):
-                    c = q + lat * sl * 0.7 * D
-                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (0.7 * D, 50, 50)))
-                    c = q + dh * sl * 0.7 * D
-                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (50, 0.7 * D, 50)))
+                    c = q + lat * sl * a
+                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (a, 50, 50)))
+                    c = q + dh * sl * a
+                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (50, a, 50)))
+            for z0, z1 in zip(niveis, niveis[1:]):
+                h = z1 - z0; zc = (z0 + z1) / 2
+                for face, normal in ((dh, lat), (lat, dh)):           # 4 faces da torre
+                    for sl in (-1, 1):
+                        c = q + normal * sl * a
+                        for sx in (-1, 1):                            # as duas diagonais do X
+                            ex = face * (2 * a) * sx + up * h
+                            L = float(np.linalg.norm(ex)); ex = ex / L
+                            ez = np.cross(ex, normal); ez = ez / np.linalg.norm(ez)
+                            prims.append(_caixa_orient(np.array([c[0], c[1], zc]), ex, normal, ez, (L / 2, 30, 30)))
         nomes.append(s["nome"])
     mat = w.material("suporte", (0.55, 0.58, 0.62))
     w.node("suportes", [w.primitive(to_gltf(pos), idx, mat) for pos, idx in prims],

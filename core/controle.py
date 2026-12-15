@@ -123,31 +123,31 @@ SEMENTE_TRECHOS_DESM = [
     # Divisão em 2 trechos marcada pelo usuário sobre o modelo 3D (14/12/2026): linha no reto inclinado
     # 32DAC, a ~37% do comprimento a partir da curva inferior (posição lida na imagem: aproximada).
     # "32DAC:0-37" = parte da peça entre 0% e 37% do seu eixo, medido a partir da ponta mais baixa.
-    # Boosters idênticos (informado pelo usuário em 15/12/2026): os mesmos 2 trechos para cada um. Só o
-    # Booster 1 e o Booster 2 serão trocados (o Booster 3 foi retirado pelo usuário em 15/12/2026).
-    # Nome "Booster N | Trecho ...": o painel agrupa pelo texto antes de " | ".
-    *[{"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": f"Booster {n} | {nome}", "pecas": pecas,
-       "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2"
-                                " (informado pelo usuário em 15/12/2026)."}
-      for n in (1, 2)
-      for nome, pecas in (("Trecho 1 - superior", "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100"),
-                          ("Trecho 2 - inferior", "32DAC:0-37, 12631, 104BA, 104C2, 104C6, 104BE"))],
+    # Boosters idênticos (informado pelo usuário em 15/12/2026). Só o Booster 1 e o Booster 2 serão trocados
+    # (o Booster 3 foi retirado pelo usuário em 15/12/2026). O Trecho 2 - inferior (32DAC:0-37, 12631,
+    # 104BA, 104C2, 104C6, 104BE) PERMANECE, não será removido (informado pelo usuário em 15/12/2026):
+    # cada booster tem só o Trecho 1 - superior, e o resto aparece no 3D como "permanece".
+    # Nome "Booster N | Trecho ...": o painel agrupa pelo texto antes de " | " (um 3D por booster).
+    *[{"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": f"Booster {n} | Trecho 1 - superior",
+       "pecas": "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100",
+       "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2; o trecho"
+                                " inferior permanece (informado pelo usuário em 15/12/2026)."}
+      for n in (1, 2)],
 ]
 # Trechos divididos ou renomeados depois de criados: (projeto, trecho antigo) -> trechos novos. Na migração,
-# a linha antiga vira as novas, que herdam os % e as datas já lançados. O avanço lançado antes dos 3
+# a linha antiga vira as novas, que herdam os % e as datas já lançados. O avanço lançado antes dos
 # boosters fica com o Booster 1.
 DIVISOES_TRECHOS_DESM = {
-    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Booster 1 | Trecho 1 - superior",
-                                                                         "Booster 1 | Trecho 2 - inferior"],
+    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Booster 1 | Trecho 1 - superior"],
     ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - superior"): ["Booster 1 | Trecho 1 - superior"],
-    ("PJ-USIMINAS-UMSA-0056", "Trecho 2 - inferior"): ["Booster 1 | Trecho 2 - inferior"],
 }
 # Trechos da semente acrescentados a projetos que já têm trechos (só se faltarem na planilha)
-ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", f"Booster {n} | {nome}")
-                           for n in (2,) for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
-# Trechos retirados pelo usuário: a migração apaga a linha só se ela estiver sem lançamento (0%, sem data)
-REMOCOES_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", f"Booster 3 | {nome}")
-                         for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
+ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", "Booster 2 | Trecho 1 - superior")}
+# Trechos retirados pelo usuário (15/12/2026): Booster 3 e o trecho inferior, que permanece. A migração apaga
+# a linha só se ela estiver sem lançamento (0%, sem data); com lançamento, fica e o log avisa.
+REMOCOES_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", t) for t in (
+    "Trecho 2 - inferior", "Booster 1 | Trecho 2 - inferior", "Booster 2 | Trecho 2 - inferior",
+    "Booster 3 | Trecho 1 - superior", "Booster 3 | Trecho 2 - inferior")}
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
 

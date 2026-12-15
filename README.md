@@ -238,8 +238,13 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 **Limitações, mostradas no painel e no PDF:**
 - O raio das curvas gomadas não está no desenho: as curvas são desenhadas com raio **esquemático** de 1 × DN, menor onde o reto entre duas curvas é curto (no 0054, curvas 7 e 3 + 5 com 868 mm).
-- **0054, contexto fora dos trechos:** a chegada da LDG DN 1200 na EL 8850 e a curva 4; o reto de 4000 que desce a 45° (queda de 2828 = 4000 × sen 45°) até a curva 7 (SAL-15); e a saída BFG com a cota 13200 até o item 9. O comprimento do pedaço da LDG antes da curva 4 é **ilustrativo** (marcado como estimado).
-- **0054, postes, pórtico e torre:** são **esquemáticos**. O desenho mostra onde ficam, mas não dá as medidas, então as posições são aproximadas.
+- **0054, contexto fora dos trechos:**
+  - a chegada da LDG DN 1200 na EL 8850 e a curva 4;
+  - o reto de 4000 que desce a 45° (queda de 2828 = 4000 × sen 45°) até a curva 7 (SAL-15);
+  - a saída BFG com a cota 13200 até o item 9, e a continuação com as cotas 1500, 12000, 15300, 16500 e 1300 até a torre "CONT. EM A" (R7 a R11).
+  - O comprimento do pedaço da LDG antes da curva 4 é **ilustrativo** (marcado como estimado).
+  - A linha LDG da parte de cima da folha (cotas 18000, 13000, 14700, 16200 e 3000) não aparece, porque a distância entre ela e este trecho não está cotada.
+- **0054, suportes:** as medidas são **esquemáticas**. Na linha BFG, os suportes ficam nas marcas das cotas: fim da 3200, item 9, fim da 12000 e da 15300, e torre "CONT. EM A". Os da região das curvas (LDG perto da curva 4 e curvas 3 + 5) estão em posição aproximada lida na folha.
 - O equipamento não tem dimensões no desenho e é **esquemático**. A forma é a do desenho: corpo cilíndrico horizontal, face gradeada voltada para a entrada, sobre base. O tamanho vem só das conexões:
   - face frontal no ponto de entrada;
   - topo na elevação da saída;
@@ -249,22 +254,27 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 **No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
 
-**0056:** o plano de corte do projeto (folha XX) dá o trecho entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. O usuário marcou mais uma linha de corte sobre o 3D, no reto inclinado 32DAC, e o trecho virou dois:
+**0056:** o plano de corte do projeto (folha XX) dá o trecho entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. O usuário marcou mais uma linha de corte sobre o 3D, no reto inclinado 32DAC, e o trecho foi dividido em dois. Em 15/12/2026 o usuário informou que o trecho de baixo **permanece**, ou seja, não será removido:
 
-| Trecho | Peças do DWG |
-|---|---|
-| Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) |
-| Trecho 2 - inferior | parte de baixo do 32DAC (`32DAC:0-37`), 12631, 104BA, 104C2, 104C6, 104BE |
+| Parte | Peças do DWG | Na desmontagem |
+|---|---|---|
+| Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) | removido: lançamento de Marcação, Corte e Retirada |
+| Parte de baixo | parte de baixo do 32DAC (`32DAC:0-37`), 12631, 104BA, 104C2, 104C6, 104BE | **permanece**: aparece translúcida no 3D, como "permanece" |
 
 A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas linhas da aba Trechos Desmontagem.
 
-**Boosters idênticos:** o usuário informou em 15/12/2026 que os boosters são iguais e que serão trocados só o **Booster 1** e o **Booster 2**. Cada um tem os seus dois trechos na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...`. No painel, os botões **Booster 1 / 2** escolhem qual booster é lançado e colorido no 3D, que usa o mesmo modelo DWG para os dois. O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 começa em 0 %.
+**Boosters idênticos:** o usuário informou em 15/12/2026 que os boosters são iguais e que serão trocados só o **Booster 1** e o **Booster 2**.
+- Cada booster tem o seu Trecho 1 - superior na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...`.
+- No painel, cada booster tem o **seu próprio 3D**, lado a lado (empilhados em telas estreitas), com a cor do seu avanço.
+- O lançamento fica agrupado por booster.
+- No relatório PDF, as imagens dos dois 3D saem lado a lado.
+- O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 começa em 0 %.
 
-O Booster 3 foi retirado (`REMOCOES_TRECHOS_DESM` em `core/controle.py`). A migração apaga as linhas dele só se estiverem sem lançamento; uma linha com algum % ou data fica na aba e o log registra o aviso.
+O Booster 3 e as linhas do trecho inferior foram retirados (`REMOCOES_TRECHOS_DESM` em `core/controle.py`). A migração apaga essas linhas só se estiverem sem lançamento; uma linha com algum % ou data fica na aba e o log registra o aviso.
 
 O ramal DN 500 (1265F, 12677, 1266E) **permanece**, conforme informado pelo usuário, e aparece translúcido.
 
-**Parte de uma peça:** na coluna de peças, `HANDLE:a-b` é a parte da peça entre a % e b % do seu eixo, contada a partir da ponta mais baixa. No 3D, cada parte toma a cor do seu trecho.
+**Parte de uma peça:** na coluna de peças, `HANDLE:a-b` é a parte da peça entre a % e b % do seu eixo, contada a partir da ponta mais baixa. No 3D, cada parte toma a cor do seu trecho, e o que sobra da peça aparece translúcido, fora dos trechos.
 
 **Trecho dividido:** a linha antiga do trecho virou as duas novas, que herdaram os % já lançados. A Observação de cada uma registra a divisão.
 

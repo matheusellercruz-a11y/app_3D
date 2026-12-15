@@ -283,6 +283,12 @@ body { font-size: 14px; -webkit-font-smoothing: antialiased; }
 .v3d-host { min-height: 120px; }
 .v3d { position: relative; height: clamp(380px, 60vh, 780px); border: 1px solid var(--pt-border); border-radius: 8px; overflow: hidden; background: var(--pt-stage); }
 .v3d-canvas { position: absolute; inset: 0; outline: none; }
+/* um 3D por unidade (ex.: Booster 1 e Booster 2), lado a lado; empilhados em telas estreitas */
+.v3d-multi { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 10px; }
+.v3d-title { position: absolute; left: 8px; top: 8px; z-index: 3; background: var(--pt-float); border: 1px solid var(--pt-border);
+  border-radius: 6px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
+.v3d-title ~ .v3d-note { top: 42px; }
+.v3d-title ~ .v3d-tools { top: 42px; }                 /* 3D estreito: ferramentas abaixo do título */
 .v3d-canvas canvas { display: block; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; }
 .v3d-canvas canvas:active { cursor: grabbing; }
 .v3d-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--pt-text-2); font-size: 13px; background: var(--pt-overlay); z-index: 4; padding: 20px; text-align: center; }
@@ -313,13 +319,12 @@ body { font-size: 14px; -webkit-font-smoothing: antialiased; }
 /* ----------------------------------------------------------------- Lançamento por trecho */
 .te { border: 1px solid var(--pt-border); border-radius: 8px; background: var(--pt-surface-2); }
 .te-cards { display: flex; flex-direction: column; }
-/* abas das unidades (ex.: Booster 1, 2 e 3) */
-.te-units { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--pt-grid); }
-.te-unit { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 6px;
-  border: 1px solid var(--pt-grid); background: transparent; color: inherit; cursor: pointer; }
-.te-unit:hover { background: var(--pt-hover-2); }
-.te-unit.active { border-color: var(--pt-brand-text); box-shadow: inset 0 -2px 0 var(--pt-brand-text); font-weight: 600; }
-.te-unit .te-swatch { width: 11px; height: 11px; }
+/* cabeçalho de cada unidade (ex.: Booster 1 e Booster 2) no lançamento */
+.te-ugroup { display: flex; align-items: center; gap: 7px; padding: 8px 12px; font-size: 12.5px; font-weight: 600;
+  border-bottom: 1px solid var(--pt-grid); background: var(--pt-hover-2); }
+.te-ugroup b { font-variant-numeric: tabular-nums; }
+.te-ugroup .dim { font-weight: 400; }
+.te-ugroup .te-swatch { width: 11px; height: 11px; }
 .te-card { padding: 10px 12px; border-bottom: 1px solid var(--pt-grid); border-left: 3px solid transparent; transition: background .15s; outline: none; }
 .te-card:hover { background: var(--pt-hover-2); }
 .te-card.dirty { border-left-color: var(--pt-amarelo); }
