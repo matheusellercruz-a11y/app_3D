@@ -164,8 +164,10 @@ Para editar, abra a planilha na pasta, altere e **salve**: o painel percebe a mu
 - **Dados do desenho:** os valores transcritos, com a fonte de cada um.
 - **Relatório de Desmontagem / Montagem:** gera o PDF da fase selecionada, para o projeto escolhido ou para todos. O relatório contém:
   - capa com o resumo;
-  - para cada projeto: indicadores, dados do desenho, itens (e etapas, na montagem) e cada folha do desenho em página inteira;
-  - notas de cálculo e a lista dos arquivos usados, com as datas de modificação.
+  - **uma página por projeto, no formato do painel**: no cabeçalho, o projeto e o avanço da fase; à esquerda, a imagem do 3D e os dados do desenho; à direita, os cartões de avanço por trecho, com barras e o % de cada atividade. Nos projetos com boosters, os 3D saem lado a lado e os cartões ficam agrupados por booster;
+  - notas resumidas (como o avanço é calculado e as limitações dos modelos 3D) e a lista dos arquivos usados.
+
+  As folhas dos desenhos não entram no relatório; elas continuam na aba **Desenho (PDF)** do painel.
 
 ---
 
@@ -314,7 +316,7 @@ Os demais sólidos (estrutura, andaime, acessórios) aparecem em cinza como cont
 
 **Desmontagem.** O desenho de referência é um PDF 2D (digitalizado), então o modelo 3D das duas fases vem do DWG do projeto. É ele que modela o trecho, com o plano de andaime, escoramento e corte. O PDF de referência continua disponível na aba **Desenho de referência (PDF)**.
 
-**Relatório.** O PDF inclui, para cada projeto, uma página com a imagem do modelo 3D na vista atual do painel e com a tubulação na cor do momento da emissão.
+**Relatório.** O PDF inclui, para cada projeto, a imagem do modelo 3D com a tubulação na cor do momento da emissão. A imagem enquadra os trechos (como o botão de alvo do painel), e a vista da tela volta ao que estava depois da captura.
 
 ---
 

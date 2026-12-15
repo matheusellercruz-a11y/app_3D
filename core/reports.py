@@ -4,8 +4,8 @@ Relatório PDF por fase (ReportLab), em A4 paisagem.
     Relatório de Desmontagem  desenho de referência de cada projeto + itens do plano de corte
     Relatório de Montagem     plotagem do DWG de cada projeto + etapas da tubulação
 
-Estrutura: capa com o resumo -> uma seção por projeto (dados transcritos com a fonte,
-desenho(s), itens) -> notas de cálculo e lista dos arquivos usados.
+Estrutura: capa com o resumo -> uma página por projeto no formato do painel (3D, dados do desenho e
+avanço por trecho com as atividades) -> notas resumidas e lista dos arquivos usados.
 O relatório só mostra o que está nos desenhos e na planilha de controle.
 """
 from __future__ import annotations
@@ -17,16 +17,15 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader
-from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether, NextPageTemplate,
+from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, Image, KeepInFrame, NextPageTemplate,
                                 PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
 
 from . import config as C
-from . import projetos as P
 
 log = logging.getLogger("pipetrack.relatorio")
 
@@ -42,6 +41,7 @@ TEXTO_SEC = colors.HexColor("#5A6270")
 PAGE_W, PAGE_H = landscape(A4)
 MARGIN = 1.3 * cm
 CONTENT_W = PAGE_W - 2 * MARGIN
+BODY_H = PAGE_H - 2 * MARGIN - 1.3 * cm          # altura do quadro das páginas internas
 
 
 # =============================================================================
@@ -89,8 +89,26 @@ def _styles():
                                 textColor=GRAFITE, alignment=TA_CENTER),
         "kpi_l": ParagraphStyle("kpi_l", fontSize=7.6, leading=9.4, fontName="Helvetica",
                                 textColor=TEXTO_SEC, alignment=TA_CENTER),
-        "caption": ParagraphStyle("caption", fontSize=7.6, leading=9.5, fontName="Helvetica-Oblique",
+        "caption": ParagraphStyle("caption", fontSize=7.2, leading=9, fontName="Helvetica-Oblique",
                                   textColor=TEXTO_SEC, alignment=TA_CENTER),
+        # página de painel por projeto
+        "eyebrow": ParagraphStyle("eyebrow", fontSize=7.2, leading=9, fontName="Helvetica", textColor=TEXTO_SEC),
+        "ptitle": ParagraphStyle("ptitle", fontSize=13, leading=16, fontName="Helvetica", textColor=GRAFITE),
+        "pav": ParagraphStyle("pav", fontSize=20, leading=23, fontName="Helvetica-Bold", textColor=GRAFITE,
+                              alignment=TA_RIGHT),
+        "pstatus": ParagraphStyle("pstatus", fontSize=8.5, leading=10.5, fontName="Helvetica", textColor=TEXTO,
+                                  alignment=TA_RIGHT),
+        "sec": ParagraphStyle("sec", fontSize=7.6, leading=9.5, fontName="Helvetica-Bold", textColor=TEXTO_SEC,
+                              spaceBefore=2, spaceAfter=4),
+        "unit": ParagraphStyle("unit", fontSize=8.6, leading=11, fontName="Helvetica", textColor=TEXTO,
+                               spaceBefore=2, spaceAfter=3),
+        "cardt": ParagraphStyle("cardt", fontSize=8.6, leading=10.5, fontName="Helvetica", textColor=TEXTO),
+        "cardv": ParagraphStyle("cardv", fontSize=10, leading=12, fontName="Helvetica", textColor=GRAFITE,
+                                alignment=TA_RIGHT),
+        "tiny": ParagraphStyle("tiny", fontSize=6.8, leading=8.4, fontName="Helvetica", textColor=TEXTO_SEC),
+        "tinyb": ParagraphStyle("tinyb", fontSize=6.8, leading=8.4, fontName="Helvetica-Bold", textColor=TEXTO),
+        "tinyr": ParagraphStyle("tinyr", fontSize=6.8, leading=8.4, fontName="Helvetica", textColor=TEXTO,
+                                alignment=TA_RIGHT),
     }
 
 
@@ -202,155 +220,212 @@ def _modelo_ref(proj: dict, fase: str) -> dict | None:
     return m if fase == "desmontagem" and m.get("disponivel") else None
 
 
-def _model3d(proj: dict, fase: str, img: Path | None, st) -> list:
-    """Página com a imagem do modelo 3D capturada no painel na emissão.
+class _Barra(Flowable):
+    """Barra de avanço (trilho cinza + parte preenchida na cor da faixa), como no painel."""
 
-    Montagem: sólidos do DWG. Desmontagem: modelo montado com as cotas do desenho de referência, quando houver.
-    """
-    ref = _modelo_ref(proj, fase)
-    m = ref or proj.get("modelo3d") or {}
+    def __init__(self, width: float, pct, cor: str, height: float = 4.5):
+        super().__init__()
+        self.width, self.height, self.pct, self.cor = width, height, pct, cor
+
+    def wrap(self, aw, ah):
+        return self.width, self.height
+
+    def draw(self):
+        c = self.canv
+        c.setFillColor(colors.HexColor("#E3E6EA"))
+        c.roundRect(0, 0, self.width, self.height, self.height / 2, stroke=0, fill=1)
+        p = max(0.0, min(100.0, float(self.pct or 0)))
+        if p > 0:
+            c.setFillColor(colors.HexColor(self.cor))
+            c.roundRect(0, 0, max(self.width * p / 100, self.height), self.height, self.height / 2, stroke=0, fill=1)
+
+
+def _ponto(cor: str) -> str:
+    return f'<font color="{cor}">●</font>'
+
+
+def _cor_av(av) -> str:
+    return C.STATUS_COLOR[C.status_key(av)]
+
+
+def _cabecalho_projeto(proj: dict, fase: str, st) -> Table:
+    """Cabeçalho do painel: fase e desenho, código e rede, avanço da fase em destaque."""
     ph = proj["fases"][fase]
-    titulo = "modelo 3D do desenho de referência" if ref else "modelo 3D do DWG"
-    out = [PageBreak(), Paragraph(escape(f"{proj['codigo']} — {titulo}"), st["h2"])]
-    if not img:
-        msg = ("Modelo 3D não incluído: o painel não estava com o modelo carregado na emissão."
-               if m.get("disponivel") else "Modelo 3D ainda não gerado para este projeto.")
-        return out + [Paragraph(escape(msg), st["warn"])]
-    out += _image(img, PAGE_H - 2 * MARGIN - 4.4 * cm)
-    if ref:
-        est = [x["handle"] for x in ref.get("pecas_tubulacao") or [] if x.get("estimado")]
-        out.append(Paragraph(escape(
-            f"Trechos na cor da faixa de avanço de cada um; tubulação fora dos trechos em cinza claro; linhas de "
-            f"corte em magenta; equipamento a ser removido futuramente em lilás (esquemático). Modelo esquemático "
-            f"montado com as cotas escritas no desenho {ref.get('desenho', '-')} ({ref.get('regiao', '-')}), "
-            f"gerado em {ref.get('gerado_em', '-')}. " + " ".join(ref.get("avisos") or [])
-            + (f" Peças estimadas (sem cota no desenho): {', '.join(est)}." if est else "")), st["caption"]))
-        return out
-    tub = m.get("tubulacao") or {}
-    out.append(Paragraph(escape(
-        f"Tubulação na cor da faixa de {C.PHASE_LABEL[fase].lower()}: {fmt_pct(ph['avanco'])} — {ph['status_rotulo']}. "
-        f"Demais sólidos do DWG em cinza (contexto). Modelo gerado em {m.get('gerado_em', '-')} a partir de "
-        f"{(m.get('dwg') or {}).get('arquivo', '-')} (modificado em {(m.get('dwg') or {}).get('modificado_em', '-')}); "
-        f"{m.get('solidos', '-')} sólidos 3D. Tubulação: {', '.join(tub.get('layers') or []) or '-'} "
-        f"({tub.get('solidos', 0)} sólidos)."), st["caption"]))
+    ref = fase == "desmontagem"
+    arquivos = (", ".join(r["arquivo"] for r in proj["referencia"]) if ref
+                else (proj["plotagem"]["arquivo"] if proj.get("plotagem") else "-"))
+    extra = []
+    if ph.get("planejado") is not None:
+        extra.append(f"planejado {fmt_pct(ph['planejado'])} · desvio {fmt_pp(ph['desvio'])}")
+    if ph.get("atrasados"):
+        extra.append(f"{ph['atrasados']} item(ns) atrasado(s)")
+    esq = [Paragraph(escape(f"{C.PHASE_LABEL[fase].upper()} — "
+                            + ("DESENHO DE REFERÊNCIA E MODELO 3D" if ref else "PROJETO E MODELO 3D DO DWG")), st["eyebrow"]),
+           Paragraph(f"<b>{escape(proj['codigo'])}</b> — {escape(proj['rede'])}", st["ptitle"]),
+           Paragraph(escape(arquivos + (" · " + " · ".join(extra) if extra else "")), st["small"])]
+    dir_ = [Paragraph(fmt_pct(ph["avanco"]), st["pav"]),
+            Paragraph(f"{_ponto(ph['cor'])} {escape(ph['status_rotulo'])}", st["pstatus"])]
+    t = Table([[esq, dir_]], colWidths=[CONTENT_W * 0.8, CONTENT_W * 0.2])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.6, CINZA_LINHA),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+    return t
+
+
+def _cartao(i: dict, w: float, st, pecas_h: str) -> Table:
+    """Cartão de um trecho/item como no painel: nome, peças, avanço e status, barra e atividades."""
+    av, cor = i["avanco"], i["cor"]
+    nome = i["item"].split(" | ", 1)[1] if " | " in i["item"] else i["item"]
+    pecas = ", ".join(i.get("pecas") or [])
+    head = [[Paragraph(f"<b>{escape(nome)}</b>", st["cardt"]),
+             Paragraph(f"<b>{fmt_pct(av)}</b>", st["cardv"])],
+            [Paragraph(escape(f"{pecas_h}: {pecas}" if pecas else (i.get("fonte") or "")), st["tiny"]),
+             Paragraph(f"{_ponto(cor)} {escape(i['status_rotulo'])}", st["tinyr"])]]
+    inner = w - 30                           # largura útil no cartão: colunas (w - 14) menos recuos e a faixa
+    rows = head + [[_Barra(inner, av, cor, 4), ""]]
+    acts = i.get("atividades") or []
+    if acts:
+        sub = []
+        for a in acts:
+            v = a.get("valor")
+            sub.append([Paragraph(escape(f"{a['nome']} (peso {fmt_num(a['peso'], 0)})"), st["tiny"]),
+                        _Barra(inner * 0.44, v or 0, _cor_av(v or 0), 4),
+                        Paragraph(fmt_pct(v, 0) if v is not None else "não lançado", st["tinyr"])])
+        ta = Table(sub, colWidths=[inner * 0.38, inner * 0.48, inner * 0.14])
+        ta.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
+        rows.append([ta, ""])
+    t = Table(rows, colWidths=[w * 0.72 - 7, w * 0.28 - 7])
+    style = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("SPAN", (0, 2), (1, 2)),
+             ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+             ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+             ("TOPPADDING", (0, 0), (-1, 0), 5), ("BOTTOMPADDING", (0, -1), (-1, -1), 5),
+             ("BOX", (0, 0), (-1, -1), 0.5, CINZA_LINHA), ("LINEBEFORE", (0, 0), (0, -1), 3, colors.HexColor(cor)),
+             ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFBFC"))]
+    if acts:
+        style.append(("SPAN", (0, 3), (1, 3)))
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def _painel_avanco(proj: dict, fase: str, st, w: float, colunas: bool = False) -> list:
+    """Coluna 'avanço por trecho' do painel; com unidades (ex.: boosters), um grupo por unidade."""
+    items = proj["fases"][fase]["itens_lista"]
+    pecas_h = "Peças do modelo" if _modelo_ref(proj, fase) else "Peças do DWG"
+    trechos = [i for i in items if i.get("tipo") == "trecho"]
+    titulo = ("AVANÇO POR TRECHO — " + ", ".join(a["nome"].lower() for a in trechos[0]["atividades"])
+              if trechos else "ITENS E AVANÇO LANÇADO")
+    if not items:
+        return [Paragraph(titulo, st["sec"]),
+                Paragraph(escape(f"Sem itens deste projeto na aba {C.PHASE_LABEL[fase]}."), st["small"])]
+    grupos: dict[str, list] = {}
+    for i in items:
+        grupos.setdefault(i["item"].split(" | ", 1)[0] if " | " in i["item"] else "", []).append(i)
+    if colunas and len(grupos) > 1:                   # unidades lado a lado (embaixo do 3D largo)
+        gw = (w - 8 * (len(grupos) - 1)) / len(grupos)
+        cols = [_grupo(u, its, gw, st, pecas_h) for u, its in grupos.items()]
+        t = Table([cols], colWidths=[gw + 8] * (len(cols) - 1) + [gw])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                               ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (-1, 0), (-1, 0), 0)]))
+        return [Paragraph(titulo, st["sec"]), t]
+    out = [Paragraph(titulo, st["sec"])]
+    for u, its in grupos.items():
+        out += _grupo(u, its, w, st, pecas_h)
     return out
 
 
-def _image(png: Path, max_h: float) -> list:
-    ir = ImageReader(str(png))
-    iw, ih = ir.getSize()
-    w = CONTENT_W
-    h = w * ih / iw
-    if h > max_h:
-        h, w = max_h, max_h * iw / ih
-    return [Image(str(png), width=w, height=h), Spacer(1, 3)]
+def _grupo(u: str, its: list, w: float, st, pecas_h: str) -> list:
+    out = []
+    if u:
+        av = round(sum(i["avanco"] or 0 for i in its) / len(its), 1)
+        out.append(Paragraph(f"{_ponto(_cor_av(av))} <b>{escape(u)}</b>  <b>{fmt_pct(av)}</b>  "
+                             f"{escape(C.STATUS_LABEL[C.status_key(av)])}", st["unit"]))
+    for i in its:
+        out += [_cartao(i, w, st, pecas_h), Spacer(1, 5)]
+    return out
 
 
-def _drawing(pdf: Path, page: int, caption: str, st, max_h: float) -> list:
-    png = P.render_page(pdf, page, C.RENDER_WIDTHS[-1])
-    ir = ImageReader(str(png))
-    iw, ih = ir.getSize()
-    w = CONTENT_W
-    h = w * ih / iw
-    if h > max_h:
-        h, w = max_h, max_h * iw / ih
-    return [Image(str(png), width=w, height=h), Spacer(1, 3), Paragraph(escape(caption), st["caption"])]
-
-
-def _project_section(story, proj: dict, fase: str, st, img3d: Path | None = None):
-    ph = proj["fases"][fase]
+def _dados_desenho(proj: dict, fase: str, st, w: float) -> list:
     rec = proj.get("transcricao") or {}
-    story.append(Paragraph(escape(f"{proj['codigo']} — {proj['rede']}"), st["h1"]))
-    story.append(_kpis([
-        ("Avanço da " + C.PHASE_LABEL[fase].lower(), fmt_pct(ph["avanco"])),
-        ("Status", escape(ph["status_rotulo"])),
-        ("Itens concluídos", f"{ph['concluidos']} de {ph['itens']}"),
-        ("Planejado na data de corte", fmt_pct(ph["planejado"])),
-        ("Desvio", fmt_pp(ph["desvio"])),
-        ("Itens atrasados", str(ph["atrasados"])),
-    ], st))
-
-    # dados transcritos dos desenhos
-    story.append(Paragraph("Dados do desenho", st["h2"]))
-    rows = [["Campo", "Conteúdo"]]
     fields = [("Título no carimbo do projeto", "titulo")]
     if fase == "desmontagem":
-        fields += [("Desenho de referência", "referencia"),
-                   ("Título no carimbo do desenho de referência", "titulo_referencia")]
+        fields += [("Desenho de referência", "referencia")]
     fields += [("Diâmetro da tubulação (mm)", "diametro")]
     if fase == "desmontagem":                     # o peso do plano de corte é o da tubulação velha
         fields += [("Peso informado no plano de corte", "peso")]
-    fields += [("Fonte", "fonte")]
-    for label, k in fields:
-        if rec.get(k):
-            rows.append([label, Paragraph(escape(str(rec[k])), st["cell"])])
-    if len(rows) == 1:
-        rows.append(["-", Paragraph("Projeto sem linha na aba Projetos da planilha de controle.", st["cell"])])
-    story.append(_table(rows, [CONTENT_W * 0.26, CONTENT_W * 0.74]))
+    rows = [[Paragraph(escape(l), st["tiny"]), Paragraph(escape(str(rec[k])), st["tinyb"])]
+            for l, k in fields if rec.get(k)]
+    out = [Paragraph("DADOS DO DESENHO", st["sec"])]
+    if rows:
+        t = Table(rows, colWidths=[w * 0.34, w * 0.66])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, CINZA_LINHA),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 2),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        out.append(t)
+    else:
+        out.append(Paragraph("Projeto sem linha na aba Projetos da planilha de controle.", st["tiny"]))
+    if rec.get("fonte"):
+        out.append(Paragraph(escape("Fonte: " + str(rec["fonte"])), st["tiny"]))
     for a in proj["avisos"]:
-        story.append(Paragraph(f"Atenção: {escape(a)}", st["warn"]))
+        out.append(Paragraph(f"Atenção: {escape(a)}", st["warn"]))
+    return out
 
-    # itens
-    story.append(Paragraph("Itens e avanço lançado", st["h2"]))
-    items = ph["itens_lista"]
-    head = ["Item", "Fonte no desenho", "Avanço", "Status", "Início\nprevisto", "Data\nprevista",
-            "Início\nreal", "Data\nrealizada", "Desvio", "Observação", ""]
-    widths = [0.12, 0.24, 0.06, 0.09, 0.065, 0.065, 0.065, 0.065, 0.065, 0.13, 0.02]
-    rows = [head]
-    for i in items:
-        rows.append([Paragraph(f"<b>{escape(i['item'])}</b>{' (atrasado)' if i['atrasado'] else ''}", st["cell"]),
-                     Paragraph(escape(i["fonte"]), st["cell"]), fmt_pct(i["avanco"]), i["status_rotulo"],
-                     fmt_date(i["ini_prev"]), fmt_date(i["fim_prev"]), fmt_date(i["ini_real"]),
-                     fmt_date(i["fim_real"]), fmt_pp(i["desvio"]), Paragraph(escape(i["observacao"]), st["cell"]), ""])
-    if not items:
-        rows.append(["-", Paragraph(f"Sem itens deste projeto na aba {C.PHASE_LABEL[fase]}.", st["cell"])]
-                    + [""] * 9)
-    t = _table(rows, [CONTENT_W * w for w in widths])
-    if items:
-        _band_cells(t, 10, [i["cor"] for i in items])
+
+def _legenda_3d(proj: dict, fase: str) -> str:
+    """Legenda curta da imagem 3D (as limitações do modelo vão nas notas, no fim do relatório)."""
+    ref = _modelo_ref(proj, fase)
+    if ref:
+        return (f"Modelo esquemático montado com as cotas do desenho {ref.get('desenho', '-')}. Trechos na cor da faixa "
+                "de avanço; o que permanece em cinza claro; linhas de corte em magenta; equipamento (remoção futura) "
+                "em lilás. Limitações do modelo: ver Notas.")
+    m = proj.get("modelo3d") or {}
+    ph = proj["fases"][fase]
+    trechos = any(i.get("tipo") == "trecho" for i in ph["itens_lista"])
+    cor = "Trechos na cor da faixa de avanço de cada um" if trechos else \
+        f"Tubulação na cor da faixa de {C.PHASE_LABEL[fase].lower()} ({fmt_pct(ph['avanco'])})"
+    return (f"{cor}; {'o que permanece' if fase == 'desmontagem' else 'fora dos trechos'} em cinza claro; demais "
+            f"sólidos do DWG como contexto. Modelo 3D de {(m.get('dwg') or {}).get('arquivo', '-')} "
+            f"(gerado em {m.get('gerado_em', '-')}).")
+
+
+def _project_section(story, proj: dict, fase: str, st, img3d: Path | None = None):
+    """Uma página por projeto, como o painel: 3D e dados do desenho à esquerda, avanço por trecho à direita."""
+    story.append(_cabecalho_projeto(proj, fase, st))
+    story.append(Spacer(1, 6))
+    m = _modelo_ref(proj, fase) or proj.get("modelo3d") or {}
+    alt = BODY_H - 2.4 * cm                                  # altura útil abaixo do cabeçalho
+    iw = ih = None
+    if img3d:
+        iw, ih = ImageReader(str(img3d)).getSize()
+    if img3d and iw / ih > 2.2:                              # 3D lado a lado (ex.: boosters): imagem larga em cima
+        h = min(CONTENT_W * ih / iw, alt * 0.5)
+        story.append(Image(str(img3d), width=h * iw / ih, height=h))
+        story.append(Paragraph(escape(_legenda_3d(proj, fase)), st["caption"]))
+        story.append(Spacer(1, 4))
+        baixo = Table([[KeepInFrame(CONTENT_W * 0.64, alt - h - 1 * cm, _painel_avanco(proj, fase, st, CONTENT_W * 0.64, True), mode="shrink"),
+                        KeepInFrame(CONTENT_W * 0.33, alt - h - 1 * cm, _dados_desenho(proj, fase, st, CONTENT_W * 0.33), mode="shrink")]],
+                      colWidths=[CONTENT_W * 0.66, CONTENT_W * 0.34])
+        baixo.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                   ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        story.append(baixo)
+        return
+    we, wd = CONTENT_W * 0.575, CONTENT_W * 0.405
+    esq = []
+    if img3d:
+        h = min(we * ih / iw, alt * 0.62)
+        esq += [Image(str(img3d), width=h * iw / ih, height=h), Spacer(1, 2),
+                Paragraph(escape(_legenda_3d(proj, fase)), st["caption"]), Spacer(1, 4)]
+    else:
+        esq.append(Paragraph(escape("Modelo 3D não incluído: o painel não estava com o modelo carregado na emissão."
+                                    if m.get("disponivel") else "Modelo 3D ainda não gerado para este projeto."), st["warn"]))
+    esq += _dados_desenho(proj, fase, st, we)
+    t = Table([[KeepInFrame(we, alt, esq, mode="shrink"),
+                KeepInFrame(wd, alt, _painel_avanco(proj, fase, st, wd), mode="shrink")]],
+              colWidths=[CONTENT_W - wd, wd])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                           ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     story.append(t)
-    if items:
-        trechos = [i for i in items if i.get("tipo") == "trecho"]
-        if trechos:                                   # fase por trecho: atividades lado a lado
-            acts = trechos[0]["atividades"]
-            titulo = Paragraph("Avanço por trecho", st["h2"])
-            pecas_h = "Peças do modelo" if _modelo_ref(proj, fase) else "Peças do DWG"
-            rows = [["Trecho", pecas_h] + [f"{a['nome']}\n(peso {fmt_num(a['peso'], 0)})" for a in acts]
-                    + ["Avanço", "Status", ""]]
-            for i in trechos:
-                rows.append([Paragraph(f"<b>{escape(i['item'])}</b>", st["cell"]),
-                             Paragraph(escape(", ".join(i.get("pecas") or []) or "-"), st["cell"])]
-                            + [fmt_pct(a["valor"], 0) if a["valor"] is not None else "não lançado"
-                               for a in i["atividades"]]
-                            + [fmt_pct(i["avanco"]), i["status_rotulo"], ""])
-            w_act = 0.4 / max(len(acts), 1)
-            t = _table(rows, [CONTENT_W * w for w in [0.18, 0.2] + [w_act] * len(acts) + [0.08, 0.1, 0.02]],
-                       align_right_from=2)
-            _band_cells(t, len(rows[0]) - 1, [i["cor"] for i in trechos])
-            story.append(KeepTogether([titulo, t]))     # título e tabela na mesma página
-        for i in [i for i in items if fase == "montagem" and i.get("tipo") != "trecho"]:
-            rows = [["Etapa da montagem", "Peso (%)", f"Lançado - {i['item']}"]]
-            for a in i["atividades"]:
-                rows.append([a["nome"], fmt_num(a["peso"], 0), fmt_pct(a["valor"], 0) if a["valor"] is not None else "não lançado"])
-            story.append(Spacer(1, 6))
-            story.append(_table(rows, [CONTENT_W * 0.25, CONTENT_W * 0.1, CONTENT_W * 0.2], align_right_from=1))
-
-    # modelo 3D (imagem do painel) e desenho(s) - uma página por folha para manter a legibilidade
-    story += _model3d(proj, fase, img3d, st)
-    for pg in proj["fases"][fase]["paginas"]:
-        pdf = P.source_pdf(proj, pg["tipo"], pg["indice"])
-        if pdf is None:
-            continue
-        story.append(PageBreak())
-        story.append(Paragraph(escape(f"{proj['codigo']} — "
-                                      f"{'desenho de referência' if fase == 'desmontagem' else 'projeto (plotagem do DWG)'}"),
-                               st["h2"]))
-        info = (proj["referencia"][pg["indice"]] if pg["tipo"] == "referencia" else proj["plotagem"])
-        prefix = "" if pg["rotulo"] == info["arquivo"] else f"{pg['rotulo']}  •  "
-        caption = f"{prefix}arquivo {info['arquivo']}  •  modificado em {info['modificado_em']}"
-        story += _drawing(pdf, pg["pagina"], caption, st, PAGE_H - 2 * MARGIN - 3.6 * cm)
-    if not proj["fases"][fase]["paginas"]:
-        story.append(Paragraph("Desenho não encontrado na pasta do projeto para esta fase.", st["warn"]))
 
 
 def generate_pdf(payload: dict, fase: str, codes: list[str] | None = None,
@@ -417,38 +492,32 @@ def generate_pdf(payload: dict, fase: str, codes: list[str] | None = None,
         _project_section(story, p, fase, st, (imagens_3d or {}).get(p["codigo"]))
 
     # notas e fontes
+    # notas resumidas: só o necessário para ler os números e os modelos 3D
     story.append(PageBreak())
-    story.append(Paragraph("Notas de cálculo", st["h1"]))
-    notes = [
+    story.append(Paragraph("Notas", st["h1"]))
+    if fase == "desmontagem":
+        pesos = ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}" for e in ctl.get("atividades_trecho_desmontagem", []))
+        notes = [f"Avanço do trecho = soma de (atividade x peso) / soma dos pesos (aba Atividades Desmontagem: {pesos}). "
+                 "Trechos marcados pelo usuário entre as linhas de corte."]
+    else:
+        pesos = ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}" for e in ctl.get("atividades_trecho", []))
+        notes = [f"Avanço do trecho = soma de (atividade x peso) / soma dos pesos (aba Atividades: {pesos}). "
+                 "Trechos associados às peças do DWG."]
+    notes += [
+        "Avanço do projeto = média simples dos itens; avanço do relatório = média simples dos projetos. "
+        "Faixas: 0% Não Iniciado; 1-30% Baixo; 31-70% Médio; 71-99% Alto; 100% Concluído.",
         "Origem dos dados: somente os desenhos das pastas dos projetos e a planilha de controle "
-        "(APP_3D/controle_avanco.xlsx). Os dados transcritos dos desenhos indicam a fonte (carimbo, nota ou folha).",
-        "Desmontagem por trecho (aba Trechos Desmontagem): trechos marcados pelo usuário entre as linhas de corte "
-        "sobre o desenho de referência; avanço do trecho = soma de (atividade x peso) / soma dos pesos, com os pesos "
-        "da aba Atividades Desmontagem: " + ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}"
-                                                       for e in ctl.get("atividades_trecho_desmontagem", [])) + ".",
-        "Desmontagem sem trechos (aba Desmontagem): itens do plano de corte (Corte 1, Corte 2 e retirada do "
-        "trecho); o avanço de cada item é o percentual lançado na planilha.",
-        "Modelo 3D da desmontagem: montado pelo app somente com as cotas escritas no desenho de referência, as "
-        "curvas da lista de material e as direções do isométrico (o desenho é escaneado e fora de escala). O raio "
-        "das curvas não é cotado (curvas como esferas) e o corpo do equipamento não é modelado; peças sem cota no "
-        "desenho são marcadas como estimadas.",
-        "Montagem por trecho (aba Trechos): trechos marcados entre as linhas de corte e associados às peças do DWG; "
-        "avanço do trecho = soma de (atividade x peso) / soma dos pesos, com os pesos da aba Atividades: "
-        + ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}" for e in ctl.get("atividades_trecho", [])) + ".",
-        "Montagem sem trechos (aba Montagem): avanço = soma de (etapa x peso) / soma dos "
-        "pesos, com os pesos da aba Etapas: " + ", ".join(f"{e['nome']} {fmt_num(e['peso'], 0)}"
-                                                          for e in ctl.get("etapas_montagem", [])) + ".",
-        "Modelo 3D: sólidos 3D do DWG do projeto, exportados pelo AutoCAD instalado (nenhuma geometria é criada "
-        "pelo app). Tubulação = grupo de sólidos (layer e cor do DWG) que contém as peças com o diâmetro informado "
-        "no plano de corte; ela recebe a cor da faixa de avanço da fase. Os demais sólidos aparecem em cinza.",
-        "Avanço do projeto na fase = média simples dos itens (os desenhos não definem pesos entre itens). "
-        "Avanço da fase = média simples dos projetos.",
-        "Planejado = distribuição linear entre Início Previsto e Data Prevista na data de corte; sem essas duas "
-        "datas o planejado não é calculado. Atrasado = Data Prevista anterior à data de corte e avanço abaixo de 100%.",
-        "Faixas de status: 0% Não Iniciado; 1-30% Baixo; 31-70% Médio; 71-99% Alto; 100% Concluído.",
+        "(APP_3D/controle_avanco.xlsx). Imagens 3D capturadas do painel na emissão, com os valores salvos.",
     ]
+    for p in projs:
+        ref = _modelo_ref(p, fase)
+        if ref:
+            est = [x["handle"] for x in ref.get("pecas_tubulacao") or [] if x.get("estimado")]
+            notes.append(f"{p['codigo']} — modelo 3D esquemático ({ref.get('desenho', '-')}): "
+                         + " ".join(ref.get("avisos") or [])
+                         + (f" Peças estimadas (sem cota no desenho): {', '.join(est)}." if est else ""))
     for n in notes:
-        story.append(Paragraph(f"• {escape(n)}", st["body"]))
+        story.append(Paragraph(f"• {escape(n)}", st["small"]))
     story.append(Paragraph("Arquivos usados", st["h2"]))
     rows = [["Projeto", "Arquivo", "Pasta", "Modificado em"]]
     for p in projs:

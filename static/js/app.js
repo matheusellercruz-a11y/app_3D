@@ -899,15 +899,21 @@
       this._raf = requestAnimationFrame(() => { this._raf = 0; this.renderer.render(this.scene, this.camera); });
     }
 
-    /* imagem para o relatório: vista atual, fundo claro, 1800 x 1100 px */
+    /* imagem para o relatório: enquadra os trechos (como o botão de alvo), fundo claro, 1800 x 1100 px;
+       depois volta a câmera para a vista que estava na tela */
     async snapshot() {
       await this.ready;
       if (!this.renderer) return null;
-      const r = this.renderer; const old = new this.T.Vector2(); r.getSize(old); const pr = r.getPixelRatio();
+      const r = this.renderer; const pr = r.getPixelRatio();
+      const cam = { pos: this.camera.position.clone(), alvo: this.controls.target.clone(), near: this.camera.near, far: this.camera.far };
       r.setPixelRatio(1); r.setSize(1800, 1100, false); r.setClearColor(0xf4f5f7);
       this.camera.aspect = 1800 / 1100; this.camera.updateProjectionMatrix();
+      this.view('tubo');
+      cancelAnimationFrame(this._raf); this._raf = 0;
       r.render(this.scene, this.camera);
       const url = r.domElement.toDataURL('image/png');
+      this.camera.position.copy(cam.pos); this.controls.target.copy(cam.alvo);
+      this.camera.near = cam.near; this.camera.far = cam.far; this.controls.update();
       r.setClearColor(cores3d().fundo); r.setPixelRatio(pr); this.resize();
       return url;
     }
