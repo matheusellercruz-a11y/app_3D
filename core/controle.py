@@ -123,11 +123,13 @@ SEMENTE_TRECHOS_DESM = [
     # Divisão em 2 trechos marcada pelo usuário sobre o modelo 3D (14/12/2026): linha no reto inclinado
     # 32DAC, a ~37% do comprimento a partir da curva inferior (posição lida na imagem: aproximada).
     # "32DAC:0-37" = parte da peça entre 0% e 37% do seu eixo, medido a partir da ponta mais baixa.
-    # 3 boosters idênticos (informado pelo usuário em 15/12/2026): os mesmos 2 trechos para cada um.
+    # Boosters idênticos (informado pelo usuário em 15/12/2026): os mesmos 2 trechos para cada um. Só o
+    # Booster 1 e o Booster 2 serão trocados (o Booster 3 foi retirado pelo usuário em 15/12/2026).
     # Nome "Booster N | Trecho ...": o painel agrupa pelo texto antes de " | ".
     *[{"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": f"Booster {n} | {nome}", "pecas": pecas,
-       "fonte": FONTE_56_DESM + " 3 boosters idênticos (informado pelo usuário em 15/12/2026)."}
-      for n in (1, 2, 3)
+       "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2"
+                                " (informado pelo usuário em 15/12/2026)."}
+      for n in (1, 2)
       for nome, pecas in (("Trecho 1 - superior", "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100"),
                           ("Trecho 2 - inferior", "32DAC:0-37, 12631, 104BA, 104C2, 104C6, 104BE"))],
 ]
@@ -142,7 +144,10 @@ DIVISOES_TRECHOS_DESM = {
 }
 # Trechos da semente acrescentados a projetos que já têm trechos (só se faltarem na planilha)
 ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", f"Booster {n} | {nome}")
-                           for n in (2, 3) for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
+                           for n in (2,) for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
+# Trechos retirados pelo usuário: a migração apaga a linha só se ela estiver sem lançamento (0%, sem data)
+REMOCOES_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", f"Booster 3 | {nome}")
+                         for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
 
@@ -153,7 +158,8 @@ TRECHO_CFG = {
     "desmontagem": {"aba": "Trechos Desmontagem", "aba_ativ": "Atividades Desmontagem", "ativ": DEFAULT_ATIV_DESM,
                     "semente": SEMENTE_TRECHOS_DESM, "fonte": TRECHO_FONTE_DESM.format(ref="de referência"),
                     "pecas": "Peças do modelo de referência", "aba_itens": "Desmontagem",
-                    "divisoes": DIVISOES_TRECHOS_DESM, "acrescimos": ACRESCIMOS_TRECHOS_DESM},
+                    "divisoes": DIVISOES_TRECHOS_DESM, "acrescimos": ACRESCIMOS_TRECHOS_DESM,
+                    "remocoes": REMOCOES_TRECHOS_DESM},
 }
 PECAS_LABELS = ("Peças do DWG (handle)", "Peças do DWG", "Peças do modelo de referência", "Peças", "Pecas")
 TRECHO_COLS_BASE = [("projeto", "Projeto"), ("trecho", "Trecho"), ("pecas", "Peças do DWG (handle)"),
@@ -782,6 +788,33 @@ def _acrescimos_pendentes(ws, cfg) -> set[tuple[str, str]]:
     return {a for a in acr if a not in presentes and a[0] in {p for p, _t in presentes}}
 
 
+def _remocoes_pendentes(ws, cfg, avisar: bool = False) -> list[int]:
+    """Linhas (base 1) de trechos de cfg["remocoes"] que ainda estão na aba SEM nenhum lançamento.
+
+    Linha com algum % ou data lançado não é apagada (dado do usuário): só fica registrado no log.
+    """
+    rem = cfg.get("remocoes") or set()
+    if not rem:
+        return []
+    idx, rows = _rows(ws)
+    c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
+    if c_proj is None or c_tr is None:
+        return []
+    fixas = {norm(l) for l in ("Projeto", "Trecho", "Fonte", "Observação", *PECAS_LABELS)}
+    keys = [k for k in idx if k not in fixas]
+    out = []
+    for r in rows:
+        chave = (_txt(r[c_proj].value).upper(), _txt(r[c_tr].value))
+        if chave not in rem:
+            continue
+        if all(r[idx[k]].value in (None, "", 0) for k in keys):
+            out.append(r[c_proj].row)
+        elif avisar:
+            log.warning("Trecho retirado %s / %s tem avanço lançado e foi mantido na aba %s.",
+                        chave[0], chave[1], cfg["aba"])
+    return out
+
+
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
@@ -789,7 +822,8 @@ def needs_migration(path: Path) -> bool:
         for cfg in TRECHO_CFG.values():
             ws = _sheet(wb, cfg["aba"])
             if (ws is None or _projetos_sem_trecho(ws, cfg["semente"]) or _pecas_a_preencher(ws, cfg["semente"])
-                    or _divisoes_pendentes(ws, cfg) or _acrescimos_pendentes(ws, cfg)):
+                    or _divisoes_pendentes(ws, cfg) or _acrescimos_pendentes(ws, cfg)
+                    or _remocoes_pendentes(ws, cfg)):
                 return True
         return False
     finally:
@@ -844,6 +878,12 @@ def migrate(path: Path) -> bool:
             divididos = _dividir_trechos(ws_tr, cfg)
             if divididos:
                 log.info("Trechos divididos na aba %s: %s.", cfg["aba"], "; ".join(divididos))
+                mudou = True
+            retirar = _remocoes_pendentes(ws_tr, cfg, avisar=True)
+            if retirar:
+                for linha in sorted(retirar, reverse=True):
+                    ws_tr.delete_rows(linha)
+                log.info("Trechos retirados da aba %s (sem lançamento): %d linhas.", cfg["aba"], len(retirar))
                 mudou = True
             acr = _acrescimos_pendentes(ws_tr, cfg)
             if acr:

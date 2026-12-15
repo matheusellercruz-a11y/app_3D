@@ -258,7 +258,9 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas linhas da aba Trechos Desmontagem.
 
-**3 boosters idênticos:** o usuário informou em 15/12/2026 que são três boosters iguais. Cada um tem os seus dois trechos na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...` (N = 1, 2, 3). No painel, botões **Booster 1 / 2 / 3** escolhem qual booster é lançado e colorido no 3D, que usa o mesmo modelo DWG para os três. O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 e o Booster 3 começam em 0 %.
+**Boosters idênticos:** o usuário informou em 15/12/2026 que os boosters são iguais e que serão trocados só o **Booster 1** e o **Booster 2**. Cada um tem os seus dois trechos na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...`. No painel, os botões **Booster 1 / 2** escolhem qual booster é lançado e colorido no 3D, que usa o mesmo modelo DWG para os dois. O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 começa em 0 %.
+
+O Booster 3 foi retirado (`REMOCOES_TRECHOS_DESM` em `core/controle.py`). A migração apaga as linhas dele só se estiverem sem lançamento; uma linha com algum % ou data fica na aba e o log registra o aviso.
 
 O ramal DN 500 (1265F, 12677, 1266E) **permanece**, conforme informado pelo usuário, e aparece translúcido.
 
