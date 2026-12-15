@@ -313,6 +313,13 @@ body { font-size: 14px; -webkit-font-smoothing: antialiased; }
 /* ----------------------------------------------------------------- Lançamento por trecho */
 .te { border: 1px solid var(--pt-border); border-radius: 8px; background: var(--pt-surface-2); }
 .te-cards { display: flex; flex-direction: column; }
+/* abas das unidades (ex.: Booster 1, 2 e 3) */
+.te-units { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--pt-grid); }
+.te-unit { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 6px;
+  border: 1px solid var(--pt-grid); background: transparent; color: inherit; cursor: pointer; }
+.te-unit:hover { background: var(--pt-hover-2); }
+.te-unit.active { border-color: var(--pt-brand-text); box-shadow: inset 0 -2px 0 var(--pt-brand-text); font-weight: 600; }
+.te-unit .te-swatch { width: 11px; height: 11px; }
 .te-card { padding: 10px 12px; border-bottom: 1px solid var(--pt-grid); border-left: 3px solid transparent; transition: background .15s; outline: none; }
 .te-card:hover { background: var(--pt-hover-2); }
 .te-card.dirty { border-left-color: var(--pt-amarelo); }

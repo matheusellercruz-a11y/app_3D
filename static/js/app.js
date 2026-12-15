@@ -59,7 +59,7 @@
 
   /* ---------------------------------------------------------------- estado */
   const PHASE_LABEL = { desmontagem: 'Desmontagem', montagem: 'Montagem' };
-  const S = { data: null, versao: null, fase: 'desmontagem', projeto: '', viewers: new Map(), v3d: new Map(), edits: {},
+  const S = { data: null, versao: null, fase: 'desmontagem', projeto: '', viewers: new Map(), v3d: new Map(), edits: {}, unidade: {},
     vista: localStorage.getItem('pt-vista') === 'pdf' ? 'pdf' : '3d' };
   (function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -206,9 +206,9 @@
   function v3dState(p) {
     const f = p.fases[S.fase];
     // fase com trechos: cada trecho na cor da sua faixa (inclui o que foi lançado e ainda não salvo)
-    const trechos = trechosOf(p).map((i) => {
+    const trechos = trechosVis(p).map((i) => {
       const av = previewAv(ek(p), i); const s = statusOf(av);
-      return { nome: i.item, linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[ek(p)]?.[i.linha] };
+      return { nome: nomeCurto(i), linha: i.linha, pecas: i.pecas, avanco: av, cor: s.cor, status: s.rotulo, editado: !!S.edits[ek(p)]?.[i.linha] };
     });
     // avanço da fase com o que foi lançado e ainda não salvo (mesma conta do servidor: média simples dos itens);
     // é a cor da tubulação quando os trechos não têm peças ligadas no modelo (ex.: 0056 na desmontagem)
@@ -216,7 +216,7 @@
     const av = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : f.avanco;
     const sf = isNum(av) ? statusOf(av) : { cor: f.cor, rotulo: f.status_rotulo };
     const m = modelOf(p);
-    return { cor: sf.cor, avanco: av, status: sf.rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos,
+    return { cor: sf.cor, avanco: av, status: sf.rotulo, fase: PHASE_LABEL[S.fase], codigo: p.codigo, trechos, unidade: unidadeSel(p),
       equipamento: !!m.equipamento, cortes: m.cortes || 0 };
   }
 
@@ -307,6 +307,16 @@
     return { chave: k, cor: b.cor, rotulo: b.rotulo };
   }
   const trechosOf = (p, fase = S.fase) => p.fases[fase].itens_lista.filter((i) => i.tipo === 'trecho');
+  // unidades (ex.: 3 boosters idênticos): nome do trecho "Booster 1 | Trecho 1 - superior"
+  const unidadeOf = (i) => (i.item.includes(' | ') ? i.item.split(' | ')[0].trim() : '');
+  const nomeCurto = (i) => (i.item.includes(' | ') ? i.item.split(' | ').slice(1).join(' | ').trim() : i.item);
+  const unidadesOf = (p, fase = S.fase) => [...new Set(trechosOf(p, fase).map(unidadeOf).filter(Boolean))];
+  function unidadeSel(p, fase = S.fase) {
+    const us = unidadesOf(p, fase); if (!us.length) return '';
+    const u = S.unidade[ek(p, fase)]; return us.includes(u) ? u : us[0];
+  }
+  // trechos mostrados no editor e no 3D: os da unidade escolhida (todos, se o projeto não tem unidades)
+  const trechosVis = (p, fase = S.fase) => { const u = unidadeSel(p, fase); return trechosOf(p, fase).filter((i) => !u || unidadeOf(i) === u); };
   // alterações não salvas: por projeto e fase (montagem e desmontagem têm trechos diferentes)
   const ek = (p, fase = S.fase) => `${p.codigo}|${fase}`;
   const editVal = (k, i, a) => S.edits[k]?.[i.linha]?.[a.nome];
@@ -320,8 +330,24 @@
   const modelOf = (p, fase = S.fase) => (fase === 'desmontagem' && p.modelo_ref?.disponivel ? p.modelo_ref : p.modelo3d) || {};
   const PECAS_TXT = (p, fase = S.fase) => (modelOf(p, fase).origem === 'referencia' ? 'Peças do modelo' : 'Peças do DWG');
 
+  /* abas das unidades (ex.: Booster 1, 2 e 3): avanço de cada uma com o que foi lançado e não salvo */
+  function unidadeAv(p, u) {
+    const its = trechosOf(p).filter((i) => unidadeOf(i) === u);
+    return its.length ? Math.round((its.reduce((a, i) => a + previewAv(ek(p), i), 0) / its.length) * 10) / 10 : 0;
+  }
+  function unidadesHtml(p) {
+    const us = unidadesOf(p); if (!us.length) return '';
+    const sel = unidadeSel(p);
+    return `<div class="te-units" role="tablist" aria-label="Unidade">${us.map((u) => {
+      const av = unidadeAv(p, u); const s = statusOf(av);
+      const sujo = trechosOf(p).some((i) => unidadeOf(i) === u && S.edits[ek(p)]?.[i.linha]);
+      return `<button type="button" role="tab" class="te-unit${u === sel ? ' active' : ''}" data-unidade="${esc(u)}" aria-selected="${u === sel}">
+        <span class="te-swatch" style="background:${s.cor}"></span>${esc(u)} <b>${fmtPct(av)}</b>${sujo ? ' <span class="te-badge">não salvo</span>' : ''}</button>`;
+    }).join('')}</div>`;
+  }
+
   function trechoEditorHtml(p) {
-    const items = trechosOf(p);
+    const items = trechosVis(p);
     if (!items.length) {
       return `<div class="te-none"><i class="bi bi-info-circle"></i> Trechos de montagem ainda não definidos para este projeto.
         Defina-os na aba <b>Trechos</b> da planilha (projeto, nome do trecho e peças do DWG). O código de cada peça aparece ao passar o mouse sobre a tubulação no modelo 3D.</div>`;
@@ -351,7 +377,7 @@
       return `<div class="te-card${dirty ? ' dirty' : ''}" data-linha="${i.linha}" data-trecho="${esc(i.item)}" tabindex="-1">
         <div class="te-head">
           <span class="te-swatch" style="background:${s.cor}"></span>
-          <div class="min-w-0"><div class="te-name">${esc(i.item)}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}</div>
+          <div class="min-w-0"><div class="te-name">${esc(nomeCurto(i))}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}</div>
             <div class="te-pecas">${pecas ? `${PECAS_TXT(p)}: ${pecas}` : esc(i.fonte)}</div></div>
           <div class="te-av"><b>${fmtPct(av)}</b><span class="status-badge"><span class="dot" style="background:${s.cor}"></span>${esc(s.rotulo)}</span></div>
         </div>
@@ -361,6 +387,7 @@
     }).join('');
     const n = nEdits(ek(p));
     return `<div class="te" data-te="${esc(p.codigo)}">
+      ${unidadesHtml(p)}
       <div class="te-cards">${cards}</div>
       <div class="te-foot">
         <span class="te-count">${n ? `<i class="bi bi-pencil-square"></i> ${n} alteração(ões) não salva(s)` : `<i class="bi bi-check2"></i> Avanço = média ponderada das atividades (pesos: ${esc(pesos)})`}</span>
@@ -382,7 +409,7 @@
       card.querySelector('.te-swatch').style.background = s.cor;
       card.querySelector('.te-av').innerHTML = `<b>${fmtPct(av)}</b><span class="status-badge"><span class="dot" style="background:${s.cor}"></span>${esc(s.rotulo)}</span>`;
       const m = card.querySelector('.te-meter span'); m.style.width = `${clamp(av, 0, 100)}%`; m.style.background = s.cor;
-      const nm = card.querySelector('.te-name'); nm.innerHTML = `${esc(i.item)}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}`;
+      const nm = card.querySelector('.te-name'); nm.innerHTML = `${esc(nomeCurto(i))}${dirty ? ' <span class="te-badge">não salvo</span>' : ''}`;
       const n = nEdits(key);
       te.querySelector('.te-count').innerHTML = n ? `<i class="bi bi-pencil-square"></i> ${n} alteração(ões) não salva(s)` : '<i class="bi bi-check2"></i> Sem alterações';
       te.querySelector('.te-save').disabled = !n; te.querySelector('.te-discard').disabled = !n;
@@ -408,6 +435,20 @@
       card.addEventListener('mouseleave', () => S.v3d.get(code)?.highlight(null));
     });
     te.querySelector('.te-discard').addEventListener('click', () => { delete S.edits[key]; render(); });
+    // abas das unidades: troca a unidade mostrada no editor e no 3D (as alterações não salvas continuam)
+    const bindUnits = () => te.querySelectorAll('.te-unit').forEach((b) => b.addEventListener('click', () => {
+      S.unidade[key] = b.dataset.unidade; render();
+    }));
+    bindUnits();
+    ['input', 'change'].forEach((ev) => te.addEventListener(ev, () => {   // % das abas acompanha o lançamento
+      const old = te.querySelector('.te-units'); if (!old) return;
+      old.outerHTML = unidadesHtml(p); bindUnits();
+    }));
+    te.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-q]')) return;
+      const old = te.querySelector('.te-units'); if (!old) return;
+      old.outerHTML = unidadesHtml(p); bindUnits();
+    });
     te.querySelector('.te-save').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget; btn.disabled = true;
       const trechos = Object.entries(S.edits[key] || {}).map(([linha, valores]) => ({ linha: Number(linha), trecho: items.get(linha).item, valores }));
@@ -710,7 +751,7 @@
       const bands = (on) => S.data.faixas.map((b) => `<span class="lg${on.has(b.rotulo) ? ' on' : ''}"><i style="background:${b.cor}"></i>${esc(b.rotulo)} <small>${esc(b.faixa)}</small></span>`).join('');
       const lg = this.el.querySelector('.v3d-legend');
       if (st.trechos?.length) {
-        lg.innerHTML = `<div class="lg-head">${esc(st.fase || 'Montagem')} por trecho — cor = faixa de avanço do trecho</div>
+        lg.innerHTML = `<div class="lg-head">${st.unidade ? `<b>${esc(st.unidade)}</b> · ` : ''}${esc(st.fase || 'Montagem')} por trecho — cor = faixa de avanço do trecho</div>
           <div class="lg-trechos">${st.trechos.map((t) => `<span class="lg-tr" data-linha="${t.linha}"><i style="background:${t.cor}"></i>${esc(t.nome)} <b>${fmtPct(t.avanco)}</b>${t.editado ? ' <span class="te-badge">não salvo</span>' : ''}</span>`).join('')}
           ${st.trechos.some((t) => t.pecas.length) ? '<span class="lg-tr"><i class="ghost"></i>fora dos trechos</span>' : ''}
           ${st.cortes ? `<span class="lg-tr"><i style="background:${hex(COR_CORTE)}"></i>linha de corte</span>` : ''}

@@ -237,7 +237,9 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 - O **equipamento a ser removido futuramente**, em lilás.
 
 **Limitações, mostradas no painel e no PDF:**
-- O raio das curvas gomadas não está no desenho: as curvas são desenhadas com raio **esquemático** de 1 × DN.
+- O raio das curvas gomadas não está no desenho: as curvas são desenhadas com raio **esquemático** de 1 × DN, menor onde o reto entre duas curvas é curto (no 0054, curvas 7 e 3 + 5 com 868 mm).
+- **0054, contexto fora dos trechos:** a chegada da LDG DN 1200 na EL 8850 e a curva 4; o reto de 4000 que desce a 45° (queda de 2828 = 4000 × sen 45°) até a curva 7 (SAL-15); e a saída BFG com a cota 13200 até o item 9. O comprimento do pedaço da LDG antes da curva 4 é **ilustrativo** (marcado como estimado).
+- **0054, postes, pórtico e torre:** são **esquemáticos**. O desenho mostra onde ficam, mas não dá as medidas, então as posições são aproximadas.
 - O equipamento não tem dimensões no desenho e é **esquemático**. A forma é a do desenho: corpo cilíndrico horizontal, face gradeada voltada para a entrada, sobre base. O tamanho vem só das conexões:
   - face frontal no ponto de entrada;
   - topo na elevação da saída;
@@ -254,7 +256,9 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 | Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) |
 | Trecho 2 - inferior | parte de baixo do 32DAC (`32DAC:0-37`), 12631, 104BA, 104C2, 104C6, 104BE |
 
-A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas duas linhas da aba Trechos Desmontagem.
+A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas linhas da aba Trechos Desmontagem.
+
+**3 boosters idênticos:** o usuário informou em 15/12/2026 que são três boosters iguais. Cada um tem os seus dois trechos na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...` (N = 1, 2, 3). No painel, botões **Booster 1 / 2 / 3** escolhem qual booster é lançado e colorido no 3D, que usa o mesmo modelo DWG para os três. O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 e o Booster 3 começam em 0 %.
 
 O ramal DN 500 (1265F, 12677, 1266E) **permanece**, conforme informado pelo usuário, e aparece translúcido.
 

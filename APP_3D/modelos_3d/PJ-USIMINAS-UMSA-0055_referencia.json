@@ -1,7 +1,7 @@
 {
- "formato": "ref-2",
- "assinatura": "ac7c30d62496a9ba",
- "gerado_em": "14/12/2026 16:25",
+ "formato": "ref-3",
+ "assinatura": "3e9137c7e0c224ae",
+ "gerado_em": "15/12/2026 07:41",
  "desenho": "ZU-8300-M-0001179 (isométrico)",
  "regiao": "LDG DN 1200 EL +8800, descida pela curva 4 até a EL +1500, equipamento e saída pela curva 5",
  "diametro_mm": 1200.0,
@@ -184,7 +184,7 @@
  "avisos": [
   "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
   "Distância entre a entrada e a saída do equipamento NÃO cotada neste desenho: usada a do 0054 (5200 − 1500 = 3700 mm, mesma configuração de entrada lateral e saída superior), compatível com a proporção da folha. As peças R5, C3 e R6 estão nessa posição estimada.",
-  "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+  "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN (menor onde o reto entre duas curvas é curto).",
   "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída."
  ],
  "equipamento": {

@@ -123,17 +123,26 @@ SEMENTE_TRECHOS_DESM = [
     # Divisão em 2 trechos marcada pelo usuário sobre o modelo 3D (14/12/2026): linha no reto inclinado
     # 32DAC, a ~37% do comprimento a partir da curva inferior (posição lida na imagem: aproximada).
     # "32DAC:0-37" = parte da peça entre 0% e 37% do seu eixo, medido a partir da ponta mais baixa.
-    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 1 - superior",
-     "pecas": "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100", "fonte": FONTE_56_DESM},
-    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Trecho 2 - inferior",
-     "pecas": "32DAC:0-37, 12631, 104BA, 104C2, 104C6, 104BE", "fonte": FONTE_56_DESM},
+    # 3 boosters idênticos (informado pelo usuário em 15/12/2026): os mesmos 2 trechos para cada um.
+    # Nome "Booster N | Trecho ...": o painel agrupa pelo texto antes de " | ".
+    *[{"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": f"Booster {n} | {nome}", "pecas": pecas,
+       "fonte": FONTE_56_DESM + " 3 boosters idênticos (informado pelo usuário em 15/12/2026)."}
+      for n in (1, 2, 3)
+      for nome, pecas in (("Trecho 1 - superior", "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100"),
+                          ("Trecho 2 - inferior", "32DAC:0-37, 12631, 104BA, 104C2, 104C6, 104BE"))],
 ]
-# Trechos divididos depois de criados: (projeto, trecho antigo) -> trechos novos. Na migração, a linha
-# antiga vira as novas, que herdam os % e as datas já lançados (o trecho inteiro tinha esse avanço).
+# Trechos divididos ou renomeados depois de criados: (projeto, trecho antigo) -> trechos novos. Na migração,
+# a linha antiga vira as novas, que herdam os % e as datas já lançados. O avanço lançado antes dos 3
+# boosters fica com o Booster 1.
 DIVISOES_TRECHOS_DESM = {
-    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Trecho 1 - superior",
-                                                                         "Trecho 2 - inferior"],
+    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Booster 1 | Trecho 1 - superior",
+                                                                         "Booster 1 | Trecho 2 - inferior"],
+    ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - superior"): ["Booster 1 | Trecho 1 - superior"],
+    ("PJ-USIMINAS-UMSA-0056", "Trecho 2 - inferior"): ["Booster 1 | Trecho 2 - inferior"],
 }
+# Trechos da semente acrescentados a projetos que já têm trechos (só se faltarem na planilha)
+ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", f"Booster {n} | {nome}")
+                           for n in (2, 3) for nome in ("Trecho 1 - superior", "Trecho 2 - inferior")}
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]
 
@@ -144,7 +153,7 @@ TRECHO_CFG = {
     "desmontagem": {"aba": "Trechos Desmontagem", "aba_ativ": "Atividades Desmontagem", "ativ": DEFAULT_ATIV_DESM,
                     "semente": SEMENTE_TRECHOS_DESM, "fonte": TRECHO_FONTE_DESM.format(ref="de referência"),
                     "pecas": "Peças do modelo de referência", "aba_itens": "Desmontagem",
-                    "divisoes": DIVISOES_TRECHOS_DESM},
+                    "divisoes": DIVISOES_TRECHOS_DESM, "acrescimos": ACRESCIMOS_TRECHOS_DESM},
 }
 PECAS_LABELS = ("Peças do DWG (handle)", "Peças do DWG", "Peças do modelo de referência", "Peças", "Pecas")
 TRECHO_COLS_BASE = [("projeto", "Projeto"), ("trecho", "Trecho"), ("pecas", "Peças do DWG (handle)"),
@@ -760,6 +769,19 @@ def _dividir_trechos(ws, cfg) -> list[str]:
     return feitos
 
 
+def _acrescimos_pendentes(ws, cfg) -> set[tuple[str, str]]:
+    """Trechos de cfg["acrescimos"] que ainda faltam na aba (o projeto já tem outros trechos)."""
+    acr = cfg.get("acrescimos") or set()
+    if not acr:
+        return set()
+    idx, rows = _rows(ws)
+    c_proj, c_tr = _col(idx, "Projeto"), _col(idx, "Trecho")
+    if c_proj is None or c_tr is None:
+        return set()
+    presentes = {(_txt(r[c_proj].value).upper(), _txt(r[c_tr].value)) for r in rows}
+    return {a for a in acr if a not in presentes and a[0] in {p for p, _t in presentes}}
+
+
 def needs_migration(path: Path) -> bool:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True)
@@ -767,14 +789,14 @@ def needs_migration(path: Path) -> bool:
         for cfg in TRECHO_CFG.values():
             ws = _sheet(wb, cfg["aba"])
             if (ws is None or _projetos_sem_trecho(ws, cfg["semente"]) or _pecas_a_preencher(ws, cfg["semente"])
-                    or _divisoes_pendentes(ws, cfg)):
+                    or _divisoes_pendentes(ws, cfg) or _acrescimos_pendentes(ws, cfg)):
                 return True
         return False
     finally:
         wb.close()
 
 
-def _append_trechos(ws, projetos: set[str], cfg: dict) -> int:
+def _append_trechos(ws, projetos: set[str], cfg: dict, itens: set | None = None) -> int:
     """Acrescenta à aba de trechos existente os trechos da semente dos projetos indicados (0% lançado)."""
     from copy import copy
     idx, rows = _rows(ws)
@@ -784,7 +806,8 @@ def _append_trechos(ws, projetos: set[str], cfg: dict) -> int:
     n = 0
     pecas_cols = {norm(l) for l in PECAS_LABELS}
     for t in cfg["semente"]:
-        if t["projeto"] not in projetos:
+        fora = ((t["projeto"], t["trecho"]) not in itens) if itens is not None else (t["projeto"] not in projetos)
+        if fora:
             continue
         vals = {"projeto": t["projeto"], "trecho": t["trecho"], "fonte": t.get("fonte", cfg["fonte"])}
         for j, h in enumerate(header, start=1):
@@ -821,6 +844,12 @@ def migrate(path: Path) -> bool:
             divididos = _dividir_trechos(ws_tr, cfg)
             if divididos:
                 log.info("Trechos divididos na aba %s: %s.", cfg["aba"], "; ".join(divididos))
+                mudou = True
+            acr = _acrescimos_pendentes(ws_tr, cfg)
+            if acr:
+                n = _append_trechos(ws_tr, set(), cfg, itens=acr)
+                log.info("Trechos acrescentados na aba %s: %s (%d linhas).", cfg["aba"],
+                         ", ".join(sorted(t for _p, t in acr)), n)
                 mudou = True
             preencher = _pecas_a_preencher(ws_tr, cfg["semente"])
             if preencher:                          # peças vazias que a semente passou a definir

@@ -29,7 +29,7 @@ from .modelo3d import _GlbWriter
 
 log = logging.getLogger("pipetrack.isometrico")
 
-FORMATO = "ref-2"
+FORMATO = "ref-3"
 # Raio das curvas: NÃO cotado nos desenhos. Valor ESQUEMÁTICO (1 x DN) só para desenhar a curva.
 R_CURVA = 1.0
 CORTE_FONTE = "Linha de corte marcada pelo usuário sobre o desenho {d} (imagem enviada em 14/12/2026)"
@@ -42,8 +42,12 @@ ROTAS: dict[str, dict] = {
     "PJ-USIMINAS-UMSA-0054": {
         "desenho": "ZU-8300-M-0001131 (isométrico 1/2)",
         "diametro_mm": 1200,
-        "regiao": "subida da curva 7 até o reto BFG DN 1200 EL 8850, passando pelo equipamento (entrada e saída)",
+        "regiao": "LDG DN 1200 EL 8850 (curva 4), descida e subida pelas pernas de 4000 (curva 7, SAL-15), "
+                  "equipamento (entrada e saída) e reto BFG DN 1200 EL 8850 até o item 9",
         "pontos": {
+            "PA": ((-S45, -S45 - 3000, 8850), "reto LDG DN 1200 EL 8850 antes da curva 4 (contexto; comprimento "
+                                             "ilustrativo, sem cota no desenho)"),
+            "P4": ((-S45, -S45, 8850), "curva 4: LDG DN 1200 EL 8850; perna de 4000 até a curva 7 (eixo A do isométrico)"),
             "P7": ((0, -S45, 8850 - S45), "pé da perna inclinada: 4000 a 45° (curvas 3 de 45°, item 3) abaixo de P3"),
             "P3": ((0, 0, 8850), "curvas 3 e 5 no topo; EL 8850 (LDG EL 8850; pernas de 4000 a 45° voltam à mesma EL)"),
             "P6": ((0, 0, 8850 - 5000), "curva 6: cota vertical 5000 abaixo de P3"),
@@ -51,8 +55,17 @@ ROTAS: dict[str, dict] = {
             "PS": ((0, 5200, 8850 - 2000), "saída do equipamento: cota 5200 entre os verticais; cota 2000 abaixo da EL 8850"),
             "P5": ((0, 5200, 8850), "curva 5 do reto BFG DN 1200 EL 8850"),
             "PF": ((3200, 5200, 8850), "cota 3200 do reto BFG (contexto)"),
+            "PG": ((3200 + 13200, 5200, 8850), "cota 13200 do reto BFG até o item 9 (contexto)"),
         },
         "pecas": [
+            {"id": "RA", "tipo": "reto", "de": "PA", "ate": "P4", "nome": "Reto LDG DN 1200 EL 8850 (contexto)",
+             "fonte": "LDG DN 1200 EL 8850; comprimento ilustrativo (sem cota no desenho)", "estimado": True},
+            {"id": "C4", "tipo": "curva", "em": "P4", "nome": "Curva 4",
+             "fonte": "curva 4 do desenho; ângulo pela geometria: do LDG horizontal para a descida de 4000"},
+            {"id": "RB", "tipo": "reto", "de": "P4", "ate": "P7", "nome": "Reto inclinado de descida (cota 4000)",
+             "fonte": "cota 4000; desce da EL 8850 até a EL da curva 7 (2828 = 4000 x sen 45°)"},
+            {"id": "C7", "tipo": "curva", "em": "P7", "nome": "Curva 7 (suporte SAL-15)",
+             "fonte": "curva 7 do desenho; ângulo pela geometria das duas pernas de 4000 a 45°"},
             {"id": "R1", "tipo": "reto", "de": "P7", "ate": "P3", "nome": "Reto inclinado (cota 4000)",
              "fonte": "cota 4000; inclinação de 45° pelas curvas 3 (item 3: curva gomada 45° DN 1200)"},
             {"id": "C1", "tipo": "curva", "em": "P3", "nome": "Curvas 3 (45°) e 5 (90°)",
@@ -65,15 +78,30 @@ ROTAS: dict[str, dict] = {
              "fonte": "cota 2000"},
             {"id": "C3", "tipo": "curva", "em": "P5", "nome": "Curva 5 (90°)", "fonte": "item 5: curva gomada 90° DN 1200, 5 gomos"},
             {"id": "R5", "tipo": "reto", "de": "P5", "ate": "PF", "nome": "Reto BFG DN 1200 EL 8850 (cota 3200)", "fonte": "cota 3200"},
+            {"id": "R6", "tipo": "reto", "de": "PF", "ate": "PG", "nome": "Reto BFG DN 1200 EL 8850 (cota 13200) até o item 9",
+             "fonte": "cota 13200"},
         ],
         "cortes": [(pid, lado, CORTE_FONTE.format(d="ZU-8300-M-0001131"))
                    for pid, lado in (("C1", "inicio"), ("R3", "fim"), ("R4", "inicio"), ("C3", "fim"))],
         "equipamento": {"entrada": "PE", "saida": "PS", "peca_entrada": "R3"},
+        # suportes que aparecem no desenho, SEM cotas: posição aproximada lida na folha (esquemáticos)
+        # (aviso correspondente em "avisos")
+        "suportes": [
+            {"tipo": "poste", "peca": "RA", "f": 0.6, "nome": "Suporte do LDG perto da curva 4"},
+            {"tipo": "portico", "peca": "C7", "f": 0.5, "nome": "Suporte SAL-15 (curva 7)"},
+            {"tipo": "poste", "peca": "C1", "f": 0.5, "nome": "Suporte junto às curvas 3 e 5"},
+            {"tipo": "poste", "peca": "R5", "f": 0.5, "nome": "Suporte do reto BFG"},
+            {"tipo": "poste", "peca": "R6", "f": 0.35, "nome": "Suporte do reto BFG"},
+            {"tipo": "torre", "peca": "R6", "f": 1.0, "nome": "Torre de suporte no item 9"},
+        ],
         "avisos": [
             "Nota 2 do desenho: as medidas, ângulos e elevações devem ser conferidos em campo.",
-            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN "
+            "(menor onde o reto entre duas curvas é curto).",
             "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face "
             "gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída.",
+            "Suportes (postes, pórtico SAL-15 e torre do item 9) sem cotas no desenho: esquemáticos, em posição "
+            "aproximada lida na folha. O reto LDG antes da curva 4 tem comprimento ilustrativo.",
         ],
     },
     "PJ-USIMINAS-UMSA-0055": {
@@ -117,7 +145,8 @@ ROTAS: dict[str, dict] = {
             "Distância entre a entrada e a saída do equipamento NÃO cotada neste desenho: usada a do 0054 "
             "(5200 − 1500 = 3700 mm, mesma configuração de entrada lateral e saída superior), compatível com a "
             "proporção da folha. As peças R5, C3 e R6 estão nessa posição estimada.",
-            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN.",
+            "Raio das curvas gomadas não informado: curvas desenhadas com raio esquemático de 1 x DN "
+            "(menor onde o reto entre duas curvas é curto).",
             "Equipamento sem dimensões no desenho: representado de forma esquemática (corpo cilíndrico com face "
             "gradeada sobre base, como no desenho), com tamanho definido pelas conexões de entrada e saída.",
         ],
@@ -235,10 +264,10 @@ def _equipamento(w, rota, pts, ends, D, to_gltf) -> dict:
     # bocais com flange na entrada e na saída
     prims_det.append(_cilindro(pe - ax * 160, pe - ax * 60, r * 1.3, 48))
     prims_det.append(_cilindro(ps + up * 80, ps + up * 180, r * 1.3, 48))
-    # base: duas selas do piso (EL 0) até o eixo do corpo
-    for f in (0.2, 0.8):
-        c = frente + ax * comp * f
-        prims_det.append(_caixa_orient(np.array([c[0], c[1], zc / 2]), lat, ax, up, (Rb * 0.8, 150, zc / 2)))
+    # base: bloco único do piso (EL 0) até o fundo do corpo, um pouco mais longo que ele (como no desenho)
+    c = frente + ax * comp / 2
+    h = zc - 0.55 * Rb
+    prims_det.append(_caixa_orient(np.array([c[0], c[1], h / 2]), lat, ax, up, (Rb * 0.75, comp * 0.55, h / 2)))
     fonte = ("Forma do desenho de referência (corpo cilíndrico horizontal com face gradeada, sobre base). "
              "Sem cotas no desenho: tamanho definido pelas conexões de entrada e saída e pelo DN (esquemático).")
     for nome, prims, m in (("corpo", prims_corpo, corpo), ("detalhes", prims_det, detalhe)):
@@ -249,6 +278,59 @@ def _equipamento(w, rota, pts, ends, D, to_gltf) -> dict:
     return {"nome": "Equipamento — remoção futura", "fonte": fonte, "esquematico": True,
             "envelope_mm": {"diametro": round(2 * Rb), "comprimento": round(comp), "eixo_el": round(zc)},
             "_min": allp.min(0), "_max": allp.max(0)}
+
+
+def _ponto_linha(linha, f):
+    """Ponto a uma fração f do comprimento de uma linha de centro (polilinha)."""
+    seg = [float(np.linalg.norm(q - p)) for p, q in zip(linha, linha[1:])]
+    alvo = f * sum(seg)
+    for (p, q), L in zip(zip(linha, linha[1:]), seg):
+        if alvo <= L or L == seg[-1]:
+            return p + (q - p) * (min(alvo, L) / L if L else 0)
+        alvo -= L
+    return linha[-1]
+
+
+def _suportes(w, rota, linhas, D, to_gltf):
+    """Suportes ESQUEMÁTICOS (o desenho não os cota): postes, pórtico e torre do piso (EL 0) até o tubo."""
+    r = D / 2
+    up = np.array([0, 0, 1.0])
+    prims, nomes = [], []
+    for s in rota["suportes"]:
+        linha = linhas[s["peca"]]
+        q = _ponto_linha(linha, s["f"])
+        k = min(range(len(linha) - 1), key=lambda i: np.linalg.norm((linha[i] + linha[i + 1]) / 2 - q))
+        d = linha[k + 1] - linha[k]
+        dh = np.array([d[0], d[1], 0.0])
+        dh = dh / np.linalg.norm(dh) if np.linalg.norm(dh) > 1e-6 else np.array([1.0, 0, 0])
+        lat = np.cross(up, dh)
+        topo = q[2] - r                               # apoio sob o tubo
+        if s["tipo"] == "poste":
+            pes = [q]
+        elif s["tipo"] == "portico":
+            pes = [q + lat * 0.8 * D, q - lat * 0.8 * D]
+        else:                                         # torre: 4 montantes
+            pes = [q + lat * sl * 0.7 * D + dh * sd * 0.7 * D for sl in (-1, 1) for sd in (-1, 1)]
+        for p in pes:
+            prims.append(_caixa_orient(np.array([p[0], p[1], topo / 2]), dh, lat, up, (110, 110, topo / 2)))
+        # travessa de apoio sob o tubo
+        larg = 0.8 * D + 150 if len(pes) > 1 else 0.6 * D
+        prof = 0.7 * D + 150 if s["tipo"] == "torre" else 150
+        prims.append(_caixa_orient(np.array([q[0], q[1], topo - 100]), dh, lat, up, (prof, larg, 100)))
+        if s["tipo"] == "torre":                      # travessas horizontais a cada 1500 mm (treliça simplificada)
+            for z in np.arange(1500, topo - 300, 1500):
+                for sl in (-1, 1):
+                    c = q + lat * sl * 0.7 * D
+                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (0.7 * D, 50, 50)))
+                    c = q + dh * sl * 0.7 * D
+                    prims.append(_caixa_orient(np.array([c[0], c[1], z]), dh, lat, up, (50, 0.7 * D, 50)))
+        nomes.append(s["nome"])
+    mat = w.material("suporte", (0.55, 0.58, 0.62))
+    w.node("suportes", [w.primitive(to_gltf(pos), idx, mat) for pos, idx in prims],
+           {"id": "suporte", "tipo": "suporte", "nome": "Suportes (esquemáticos, sem cota no desenho)",
+            "itens": nomes})
+    allp = np.vstack([pos for pos, _i in prims])
+    return allp.min(0), allp.max(0)
 
 
 def _assinatura(rota: dict) -> str:
@@ -294,8 +376,19 @@ def build(code: str) -> dict:
         Rc = R_CURVA * D
         t = Rc * math.tan(th / 2)
         curvas[c["em"]] = {"d1": d1, "d2": d2, "th": th, "Rc": Rc, "t": t, "V": V}
+    # reto curto entre curvas fechadas: reduz o raio esquemático das curvas para caberem (90% do reto)
+    for p in retos:
+        L = _comprimento(rota, p)
+        ks = [curvas[v] for v in (p["de"], p["ate"]) if v in curvas]
+        soma = sum(k["t"] for k in ks)
+        if soma > 0.9 * L:
+            f = 0.9 * L / soma
+            for k in ks:
+                k["Rc"] *= f
+                k["t"] *= f
 
     ends = {}                                    # início/fim desenhados de cada peça: (ponto, direção)
+    linhas = {}                                  # linha de centro desenhada de cada peça (pontos)
     pecas = []
     for p in rota["pecas"]:
         if p["tipo"] == "reto":
@@ -309,6 +402,7 @@ def build(code: str) -> dict:
             a_vis = a2 - d * 0.25 * D if p["de"] == (rota.get("equipamento") or {}).get("saida") else a2
             pos, idx = _cilindro(a_vis, b2, r, 48)
             ends[p["id"]] = ((a2, d), (b2, d))
+            linhas[p["id"]] = [a2, b2]
             dim = [D, D, round(_comprimento(rota, p))]
         else:
             k = curvas[p["em"]]
@@ -320,6 +414,7 @@ def build(code: str) -> dict:
             ts = [k["d1"] * math.cos(f) + n * math.sin(f) for f in fis]
             pos, idx = _varrer(cs, ts, r, 48)
             ends[p["id"]] = ((cs[0], k["d1"]), (cs[-1], k["d2"]))
+            linhas[p["id"]] = cs
             dim = [D, D, round(k["Rc"])]
         extras = {"id": "tubulacao", "tipo": "tubulacao", "handle": p["id"], "nome": p["nome"], "dim_mm": dim,
                   "fonte": p["fonte"], "estimado": bool(p.get("estimado"))}
@@ -342,6 +437,9 @@ def build(code: str) -> dict:
     if equip_meta:
         mn, mx = np.minimum(mn, equip_meta["_min"]), np.maximum(mx, equip_meta["_max"])
         equip_meta = {k: v for k, v in equip_meta.items() if not k.startswith("_")}
+    if rota.get("suportes"):
+        smin, smax = _suportes(w, rota, linhas, D, to_gltf)
+        mn, mx = np.minimum(mn, smin), np.maximum(mx, smax)
 
     # piso na EL 0 (referência das elevações do desenho), só como contexto
     m = 1500
