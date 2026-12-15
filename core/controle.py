@@ -124,15 +124,23 @@ SEMENTE_TRECHOS_DESM = [
     # 32DAC, a ~37% do comprimento a partir da curva inferior (posição lida na imagem: aproximada).
     # "32DAC:0-37" = parte da peça entre 0% e 37% do seu eixo, medido a partir da ponta mais baixa.
     # Boosters idênticos (informado pelo usuário em 15/12/2026). Só o Booster 1 e o Booster 2 serão trocados
-    # (o Booster 3 foi retirado pelo usuário em 15/12/2026). O Trecho 2 - inferior (32DAC:0-37, 12631,
-    # 104BA, 104C2, 104C6, 104BE) PERMANECE, não será removido (informado pelo usuário em 15/12/2026):
-    # cada booster tem só o Trecho 1 - superior, e o resto aparece no 3D como "permanece".
+    # (o Booster 3 foi retirado pelo usuário em 15/12/2026). Cada booster tem o SEU trecho removido; o resto
+    # aparece no 3D como "permanece" (informado pelo usuário em 15/12/2026):
+    #   Booster 1: Trecho 1 - superior (o trecho inferior permanece).
+    #   Booster 2: Trecho 2 - inferior, marcado pelo usuário sobre o 3D do Booster 2 entre uma linha no reto
+    #   inclinado 10416, a ~28% do seu eixo a partir de baixo (posição lida na imagem: aproximada), e o início
+    #   da redução 104C6 (a redução e o 104BE permanecem).
     # Nome "Booster N | Trecho ...": o painel agrupa pelo texto antes de " | " (um 3D por booster).
-    *[{"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": f"Booster {n} | Trecho 1 - superior",
-       "pecas": "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100",
-       "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2; o trecho"
-                                " inferior permanece (informado pelo usuário em 15/12/2026)."}
-      for n in (1, 2)],
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Booster 1 | Trecho 1 - superior",
+     "pecas": "32653, 32657, 103F4, 12627, 10416, 32DAC:37-100",
+     "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2; no Booster 1"
+                              " o trecho inferior permanece (informado pelo usuário em 15/12/2026)."},
+    {"projeto": "PJ-USIMINAS-UMSA-0056", "trecho": "Booster 2 | Trecho 2 - inferior",
+     "pecas": "10416:0-28, 32DAC, 12631, 104BA, 104C2",
+     "fonte": FONTE_56_DESM + " Boosters idênticos; serão trocados só o Booster 1 e o Booster 2. Booster 2:"
+                              " removido o trecho inferior, entre a linha no reto 10416 (~28% a partir de baixo,"
+                              " lida na imagem: aproximada) e o início da redução 104C6, marcado pelo usuário"
+                              " em 15/12/2026."},
 ]
 # Trechos divididos ou renomeados depois de criados: (projeto, trecho antigo) -> trechos novos. Na migração,
 # a linha antiga vira as novas, que herdam os % e as datas já lançados. O avanço lançado antes dos
@@ -140,13 +148,15 @@ SEMENTE_TRECHOS_DESM = [
 DIVISOES_TRECHOS_DESM = {
     ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - entre o Corte 1 e o Corte 2"): ["Booster 1 | Trecho 1 - superior"],
     ("PJ-USIMINAS-UMSA-0056", "Trecho 1 - superior"): ["Booster 1 | Trecho 1 - superior"],
+    # Booster 2 passou a remover o trecho inferior (usuário, 15/12/2026)
+    ("PJ-USIMINAS-UMSA-0056", "Booster 2 | Trecho 1 - superior"): ["Booster 2 | Trecho 2 - inferior"],
 }
 # Trechos da semente acrescentados a projetos que já têm trechos (só se faltarem na planilha)
-ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", "Booster 2 | Trecho 1 - superior")}
-# Trechos retirados pelo usuário (15/12/2026): Booster 3 e o trecho inferior, que permanece. A migração apaga
-# a linha só se ela estiver sem lançamento (0%, sem data); com lançamento, fica e o log avisa.
+ACRESCIMOS_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", "Booster 2 | Trecho 2 - inferior")}
+# Trechos retirados pelo usuário (15/12/2026): Booster 3 e o trecho inferior do Booster 1, que permanece. A
+# migração apaga a linha só se ela estiver sem lançamento (0%, sem data); com lançamento, fica e o log avisa.
 REMOCOES_TRECHOS_DESM = {("PJ-USIMINAS-UMSA-0056", t) for t in (
-    "Trecho 2 - inferior", "Booster 1 | Trecho 2 - inferior", "Booster 2 | Trecho 2 - inferior",
+    "Trecho 2 - inferior", "Booster 1 | Trecho 2 - inferior",
     "Booster 3 | Trecho 1 - superior", "Booster 3 | Trecho 2 - inferior")}
 # Passos de cada trecho da desmontagem (pedido do usuário). Sem pesos informados: pesos iguais (editáveis).
 DEFAULT_ATIV_DESM = [("Marcação", 1.0), ("Corte", 1.0), ("Retirada", 1.0)]

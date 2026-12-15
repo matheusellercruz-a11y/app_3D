@@ -256,23 +256,23 @@ Cada peça guarda a origem da sua medida, que aparece ao passar o mouse sobre el
 
 **No painel:** escolha a fase **Desmontagem** e o projeto. O lançamento funciona como na montagem (seção 5b): os valores vão para a aba **Trechos Desmontagem**, e o Historico registra a fase de cada alteração.
 
-**0056:** o plano de corte do projeto (folha XX) dá o trecho entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. O usuário marcou mais uma linha de corte sobre o 3D, no reto inclinado 32DAC, e o trecho foi dividido em dois. Em 15/12/2026 o usuário informou que o trecho de baixo **permanece**, ou seja, não será removido:
+**0056:** o plano de corte do projeto (folha XX) dá o trecho entre o CORTE 1 e o CORTE 2: cotas 840, 560 e 2028, curva de 50°, peso aproximado de 375 kg. Cada booster tem o seu trecho a remover, marcado pelo usuário sobre o 3D. Em cada um, o que não está no trecho **permanece** e aparece translúcido no 3D, como "permanece":
 
-| Parte | Peças do DWG | Na desmontagem |
-|---|---|---|
-| Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) | removido: lançamento de Marcação, Corte e Retirada |
-| Parte de baixo | parte de baixo do 32DAC (`32DAC:0-37`), 12631, 104BA, 104C2, 104C6, 104BE | **permanece**: aparece translúcida no 3D, como "permanece" |
+| Booster | Trecho removido | Peças do DWG | Linhas marcadas pelo usuário |
+|---|---|---|---|
+| Booster 1 | Trecho 1 - superior | 32653, 32657, 103F4, 12627, 10416, parte de cima do 32DAC (`32DAC:37-100`) | 14/12/2026: no reto 32DAC, a ~37 % a partir da curva inferior |
+| Booster 2 | Trecho 2 - inferior | parte de baixo do 10416 (`10416:0-28`), 32DAC, 12631, 104BA, 104C2 | 15/12/2026: no reto 10416, a ~28 % a partir de baixo, e no início da redução 104C6 (a redução e o 104BE permanecem) |
 
-A posição do corte (37 % do eixo do 32DAC, a partir da curva inferior) foi lida na imagem do usuário e é **aproximada**. Para mudar, edite o número nas linhas da aba Trechos Desmontagem.
+As posições das linhas nos retos (37 % e 28 %) foram lidas nas imagens do usuário e são **aproximadas**. Para mudar, edite o número na coluna de peças da aba Trechos Desmontagem.
 
 **Boosters idênticos:** o usuário informou em 15/12/2026 que os boosters são iguais e que serão trocados só o **Booster 1** e o **Booster 2**.
-- Cada booster tem o seu Trecho 1 - superior na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...`.
+- Cada booster tem o seu trecho na aba Trechos Desmontagem, com o nome `Booster N | Trecho ...` (o Booster 2 trocou o trecho superior pelo inferior em 15/12/2026, sem nenhum avanço lançado).
 - No painel, cada booster tem o **seu próprio 3D**, lado a lado (empilhados em telas estreitas), com a cor do seu avanço.
 - O lançamento fica agrupado por booster.
 - No relatório PDF, as imagens dos dois 3D saem lado a lado.
 - O avanço já lançado antes da separação ficou no **Booster 1**; o Booster 2 começa em 0 %.
 
-O Booster 3 e as linhas do trecho inferior foram retirados (`REMOCOES_TRECHOS_DESM` em `core/controle.py`). A migração apaga essas linhas só se estiverem sem lançamento; uma linha com algum % ou data fica na aba e o log registra o aviso.
+O Booster 3 e o trecho inferior do Booster 1 foram retirados (`REMOCOES_TRECHOS_DESM` em `core/controle.py`). A migração apaga essas linhas só se estiverem sem lançamento; uma linha com algum % ou data fica na aba e o log registra o aviso.
 
 O ramal DN 500 (1265F, 12677, 1266E) **permanece**, conforme informado pelo usuário, e aparece translúcido.
 
